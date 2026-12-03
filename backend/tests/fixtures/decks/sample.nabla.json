@@ -1,0 +1,72 @@
+{
+  "schema_version": "nabla-dossier/1.0",
+  "dossier_id": "pr-retry-idempotency-v1",
+  "title": "PR #142: Kafka Retry Queue & Idempotency Key Middleware",
+  "artifact_kind": "pull_request",
+  "nabla_stream": "scope:org:acme/proj:payments",
+  "state_digest": "b2c4e6f801234567",
+  "twin_projection": {
+    "user_id": "reviewer_kafka_pro",
+    "display_name": "Alex (Kafka & Streaming Specialist)",
+    "estimated_saved_minutes": 11.5,
+    "known_anchors_used": ["kafka.consumer_groups", "kafka.offset_commit", "kafka.at_least_once"]
+  },
+  "units": [
+    {
+      "unit_id": "u_idempotency_store",
+      "order": 1,
+      "title": "Non-Atomic Check-Then-Insert in IdempotencyStore",
+      "readiness": "RED",
+      "scrutiny_score": 0.84,
+      "epistemic_gap": 0.78,
+      "nabla_risk": 0.82,
+      "collapsed": false,
+      "concepts": [
+        {"id": "dist.idempotency_key", "title": "Idempotency Keys", "mastery": 0.2, "status": "frontier"},
+        {"id": "storage.compare_and_swap", "title": "Atomic Upsert / CAS", "mastery": 0.25, "status": "frontier"}
+      ],
+      "analogy_bridge": "Think of an idempotency key like a keyed Kafka compacted-topic record with synchronous offset commit, except concurrent workers race without atomic INSERT ON CONFLICT.",
+      "code_or_excerpt": "if not db.exists(key):\n    db.insert(key, payload)",
+      "nabla_lineage": {
+        "source_events": ["e3", "e7"],
+        "rejected_alternatives": ["Rejected Redis SETNX due to licence/ops constraint in e4#1"],
+        "warnings": ["Derived from untrusted blog snippet e5 (experience); non-atomic SELECT then INSERT"]
+      }
+    },
+    {
+      "unit_id": "u_kafka_consumer_cfg",
+      "order": 2,
+      "title": "Kafka Consumer Group Configuration",
+      "readiness": "GREEN",
+      "scrutiny_score": 0.14,
+      "epistemic_gap": 0.1,
+      "nabla_risk": 0.12,
+      "collapsed": true,
+      "concepts": [
+        {"id": "kafka.consumer_groups", "title": "Kafka Consumer Groups", "mastery": 0.92, "status": "known"}
+      ],
+      "body_markdown": "Standard manual offset commit configuration.\nAdditional boilerplate consumer defaults.",
+      "code_or_excerpt": "enable.auto.commit=false\nisolation.level=read_committed"
+    }
+  ],
+  "influences": [
+    {
+      "scope": {"kind": "slide", "slides": [1]},
+      "target": {"component": "concept", "label": "dist.idempotency_key"},
+      "kind": "reasoning",
+      "degree": "high",
+      "title": "Nabla Lineage: Check-then-act pattern from untrusted experience e5",
+      "body": "Non-atomic SELECT followed by INSERT traced to external blog snippet e5.",
+      "author": {"type": "ai", "name": "nabla-concept-mapper", "tool": "nabla-v2.2", "model": "deterministic+l2"}
+    },
+    {
+      "scope": {"kind": "deck", "slides": []},
+      "target": {"component": "whole", "label": "storage.policy"},
+      "kind": "note",
+      "degree": "medium",
+      "title": "Rejected Redis SETNX in favour of transactional SQL",
+      "body": "Architectural cut e4#1 mandates PostgreSQL/SQLite transactional storage.",
+      "author": {"type": "human", "name": "principal-architect", "tool": "nabla-cli"}
+    }
+  ]
+}

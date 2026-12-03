@@ -13,7 +13,13 @@ from lectern.store import Store
 
 
 @pytest.mark.parametrize(
-    ("name", "kind"), [("artifact.html", "html"), ("sample.pptx", "pptx"), ("gslides.json", "gslides")]
+    ("name", "kind"),
+    [
+        ("artifact.html", "html"),
+        ("sample.pptx", "pptx"),
+        ("gslides.json", "gslides"),
+        ("sample.nabla.json", "dossier"),
+    ],
 )
 def test_detect_fixtures(name: str, kind: str, fixture_bytes: Callable[[str], bytes]) -> None:
     assert detect(name, fixture_bytes(name)) == kind
@@ -33,7 +39,7 @@ def test_detect_refuses(name: str, data: bytes, message: str) -> None:
         detect(name, data)
 
 
-@pytest.mark.parametrize("name", ["artifact.html", "sample.pptx", "gslides.json"])
+@pytest.mark.parametrize("name", ["artifact.html", "sample.pptx", "gslides.json", "sample.nabla.json"])
 def test_ingest_template_saves_every_source(
     store: Store, name: str, fixture_bytes: Callable[[str], bytes]
 ) -> None:

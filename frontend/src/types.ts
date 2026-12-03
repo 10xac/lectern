@@ -1,6 +1,6 @@
 // The shapes of lectern's HTTP API (re-exported by api.ts).
 
-export type SourceKind = 'html' | 'pptx' | 'gslides';
+export type SourceKind = 'html' | 'pptx' | 'gslides' | 'dossier';
 
 export interface Slide {
   n: number;

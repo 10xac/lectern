@@ -13,11 +13,11 @@ from lectern import folders, service
 from lectern.dna import DNA, Influence, InfluenceIn, InfluencePatch, Via
 from lectern.dna import graph as dna_graph
 from lectern.files import FileError, Files, Mode, Reconciled, StoredFile
-from lectern.ingest import pptx_html
+from lectern.ingest import nabla_dossier, pptx_html
 from lectern.ingest.html_artifact import element_ids
 from lectern.jobs.manager import JobManager
 from lectern.manage import Manager
-from lectern.models import Deck, Job
+from lectern.models import Deck, IngestError, Job
 from lectern.oauth import OAuth
 from lectern.settings import Settings
 from lectern.store import Store
@@ -72,15 +72,18 @@ class Hub:
         }
 
     def create_deck(self, name: str, data: bytes) -> Deck:
-        """Upload a whole deck (HTML, pptx or Google Slides JSON); its original is kept as a file."""
+        """Upload a whole deck (HTML, pptx, Slides JSON or Nabla dossier); keeps its original."""
         run = service.run_ingest(self.store, name, data)
         deck_id = run.state.deck_id
         if deck_id is None:
             raise FileError(422, run.outcome or "refused")
         try:  # all or nothing: a deck whose original could not be stored is removed again
             folders.register_upload(self.store, self.files, deck_id, name, data)
-            if self.deck(deck_id).source == "pptx":
+            source = self.deck(deck_id).source
+            if source == "pptx":
                 self._draw_pptx(deck_id, data)
+            elif source == "dossier":
+                self._import_dossier_dna(deck_id, data)
         except Exception:
             try:
                 self.manage.delete_deck(self.deck(deck_id))
@@ -88,6 +91,15 @@ class Hub:
                 self.store.delete_deck(deck_id)
             raise
         return self.deck(deck_id)
+
+    def _import_dossier_dna(self, deck_id: int, data: bytes) -> None:
+        """Record a Nabla dossier's embedded influences into the deck's DNA graph."""
+        try:
+            items = nabla_dossier.dossier_influences(data)
+        except IngestError as exc:
+            raise FileError(422, str(exc)) from exc
+        for item in items:
+            self.dna.add(deck_id, item, via="api")
 
     def _draw_pptx(self, deck_id: int, data: bytes) -> None:
         """Give a PowerPoint deck's slides their look (shapes, text, pictures as files)."""

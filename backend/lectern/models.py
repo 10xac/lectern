@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-SourceKind = Literal["html", "pptx", "gslides", "folder"]  # folder: one file per slide
+SourceKind = Literal["html", "pptx", "gslides", "folder", "dossier"]  # folder: one file per slide
 AgentName = str  # "slide-<n>" or "deck"
 
 MAX_QUESTION_CHARS = 1000

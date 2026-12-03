@@ -15,6 +15,7 @@ const SOURCE = {
   html: { label: 'HTML', tone: 'cyan' },
   pptx: { label: 'PowerPoint', tone: 'orange' },
   gslides: { label: 'Google Slides', tone: 'teal' },
+  dossier: { label: 'Nabla dossier', tone: 'brand' },
 } as const;
 
 function DeckCard({ deck, onChanged }: { deck: DeckSummary; onChanged: () => void }) {
@@ -44,7 +45,7 @@ export function DecksPage() {
   const { data, error, reload } = useLoad(api.listDecks);
   const navigate = useNavigate();
   const upload = (
-    <UploadButton label="Upload deck" variant="primary" accept=".html,.htm,.pptx,.json" upload={api.uploadDeck} onDone={(d) => navigate(`/deck/${d.id}`)} />
+    <UploadButton label="Upload deck" variant="primary" accept=".html,.htm,.pptx,.nabla.json,.json" upload={api.uploadDeck} onDone={(d) => navigate(`/deck/${d.id}`)} />
   );
   return (
     <Page>
