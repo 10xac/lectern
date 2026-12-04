@@ -49,6 +49,7 @@ interface Props {
 export function DnaPanel({ deckId, slide, version, onOpen, admin = false }: Props) {
   const [view, setView] = useState<'graph' | 'text'>('graph');
   const [scope, setScope] = useState<'slide' | 'deck'>('slide');
+  const [expanded, setExpanded] = useState(false);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [text, setText] = useState('');
   const target = scope === 'deck' ? undefined : slide;
@@ -64,8 +65,8 @@ export function DnaPanel({ deckId, slide, version, onOpen, admin = false }: Prop
         <Toggle label="Scope" value={scope} onChange={setScope} options={[['slide', `Slide ${slide}`], ['deck', 'Whole deck']]} />
       </div>
       {view === 'graph' && graph && (
-        <div className="rounded-lg border border-line-soft bg-surface-muted p-2">
-          <DnaGraph graph={graph} onOpen={onOpen} />
+        <div className={expanded ? 'fixed inset-4 z-50 flex flex-col rounded-xl border border-line bg-surface p-4 shadow-2xl' : ''}>
+          <DnaGraph graph={graph} onOpen={onOpen} expanded={expanded} onExpand={() => setExpanded((v) => !v)} />
           <DnaLegend />
           {empty && <p className="mt-2 text-xs text-ink-muted">No influences recorded here yet.</p>}
         </div>

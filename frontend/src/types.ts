@@ -104,6 +104,9 @@ export interface DnaNode {
   label: string;
   layer: number;
   degree?: Degree;
+  kind?: string;
+  author?: string;
+  component?: string;
   stale?: boolean;
 }
 
