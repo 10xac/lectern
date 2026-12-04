@@ -37,10 +37,10 @@ export function SlideTitle({ slide, edit }: { slide: Slide; edit?: EditSlide }) 
   const title = slide.title || `Slide ${slide.n}`;
   if (draft === null || !edit) {
     return (
-      <div className="flex min-w-0 items-center gap-1">
-        <h2 className="truncate font-display text-lg font-medium text-ink-strong">{title}</h2>
+      <div className="flex min-w-0 items-start gap-1">
+        <h2 className="min-w-0 break-words font-display text-lg font-medium leading-snug text-ink-strong">{title}</h2>
         {edit && (
-          <Button variant="ghost" size="icon" aria-label="Rename slide" onClick={() => setDraft(slide.title)}>
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label="Rename slide" onClick={() => setDraft(slide.title)}>
             <Pencil className="h-3.5 w-3.5" aria-hidden />
           </Button>
         )}

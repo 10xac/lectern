@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, NotebookPen, Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronLeft, ChevronRight, GripVertical, NotebookPen, Plus, X } from 'lucide-react';
+import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Deck, Visibility } from '../api';
 import { Button } from '../components/ui/Button';
 import { useSlideChat } from '../hooks/useSlideChat';
+import { cn } from '../lib/cn';
 import { AuthorData } from './AuthorData';
 import { BulkNotes } from './BulkNotes';
 import { DeckBar } from './DeckBar';
@@ -16,6 +17,53 @@ import { SlideRail } from './SlideRail';
 import { TraceDrawer } from './TraceDrawer';
 import { useDeckView } from './useDeckView';
 import { useSlideActions } from './useSlideActions';
+
+const SIDE_MIN = 280;
+const SIDE_MAX = 820;
+const SIDE_DEFAULT = 420;
+const SIDE_KEY = 'lectern.sidePanelWidth';
+
+function readSideWidth(): number {
+  try {
+    const n = Number(window.localStorage.getItem(SIDE_KEY));
+    return Number.isFinite(n) && n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_DEFAULT;
+  } catch {
+    return SIDE_DEFAULT;
+  }
+}
+
+function ResizeHandle({ width, onChange, onDragState }: {
+  width: number; onChange: (w: number) => void; onDragState: (dragging: boolean) => void;
+}) {
+  const [start, setStart] = useState<{ x: number; w: number } | null>(null);
+  const clamp = (v: number) => Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(v)));
+  const persist = (v: number) => {
+    const next = clamp(v);
+    onChange(next);
+    try { window.localStorage.setItem(SIDE_KEY, String(next)); } catch { /* ignore */ }
+  };
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setStart({ x: e.clientX, w: width });
+    onDragState(true);
+  };
+  const onMove = (e: PointerEvent<HTMLDivElement>) => start && persist(start.w + (start.x - e.clientX));
+  const onUp = () => (setStart(null), onDragState(false));
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); persist(width + 32); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); persist(width - 32); }
+  };
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label="Resize slide and side panel"
+      aria-valuemin={SIDE_MIN} aria-valuemax={SIDE_MAX} aria-valuenow={width} tabIndex={0}
+      title="Drag to resize · Double-click to reset"
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+      onDoubleClick={() => persist(SIDE_DEFAULT)} onKeyDown={onKey}
+      className="hidden w-2 shrink-0 cursor-col-resize select-none items-center justify-center border-l border-line-soft bg-surface-muted/70 text-ink-muted transition-colors hover:bg-brand-soft hover:text-brand focus-visible:bg-brand-soft lg:flex">
+      <GripVertical className="h-4 w-3" aria-hidden />
+    </div>
+  );
+}
 
 export interface ViewerProps {
   deck: Deck;
@@ -41,6 +89,8 @@ export function DeckViewer(props: ViewerProps) {
   const [share, setShare] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [bulkNotes, setBulkNotes] = useState(false);
+  const [sideWidth, setSideWidth] = useState(readSideWidth);
+  const [dragging, setDragging] = useState(false);
   const slide = deck.slides.find((s) => s.n === view.current) ?? deck.slides[0];
   const edit = canEdit ? props.editSlide : undefined;
   if (!slide) return <p className="p-8 text-ink-muted">This deck has no slides.</p>;
@@ -56,21 +106,24 @@ export function DeckViewer(props: ViewerProps) {
           <SlideRail slides={deck.slides} shell={deck.shell} current={slide.n} onSelect={view.go} selected={view.selected} onToggle={view.toggle}
             selectable={canEdit} actions={canEdit ? actions : undefined} />
         </aside>
-        <div className="min-w-0 flex-1 overflow-y-auto bg-surface-muted p-4 lg:p-6">
+        <div className={cn('min-w-0 flex-1 overflow-y-auto bg-surface-muted p-4 lg:p-6', dragging && 'pointer-events-none select-none')}>
           <div className="mx-auto max-w-5xl space-y-4">
-            <div className="flex items-center gap-2">
-              <SlideTitle key={slide.n} slide={slide} edit={edit} />
-              <span className="flex-1" />
-              <Button variant="ghost" size="icon" aria-label="Previous slide" disabled={slide.n <= 1} onClick={() => view.go(slide.n - 1)}><ChevronLeft className="h-4 w-4" aria-hidden /></Button>
-              <span className="text-sm tabular-nums text-ink-muted" aria-live="polite">{slide.n} / {deck.slides.length}</span>
-              <Button variant="ghost" size="icon" aria-label="Next slide" disabled={slide.n >= deck.slides.length} onClick={() => view.go(slide.n + 1)}><ChevronRight className="h-4 w-4" aria-hidden /></Button>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1"><SlideTitle key={slide.n} slide={slide} edit={edit} /></div>
+              <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                <Button variant="ghost" size="icon" aria-label="Previous slide" disabled={slide.n <= 1} onClick={() => view.go(slide.n - 1)}><ChevronLeft className="h-4 w-4" aria-hidden /></Button>
+                <span className="text-sm tabular-nums text-ink-muted" aria-live="polite">{slide.n} / {deck.slides.length}</span>
+                <Button variant="ghost" size="icon" aria-label="Next slide" disabled={slide.n >= deck.slides.length} onClick={() => view.go(slide.n + 1)}><ChevronRight className="h-4 w-4" aria-hidden /></Button>
+              </div>
             </div>
             <SlideFrame slide={slide} shell={deck.shell} picking={view.dna.picking} className="rounded-lg shadow-card" />
             <NotesPanel key={slide.n} slide={slide} edit={edit} open={notesOpen} onToggle={() => setNotesOpen((o) => !o)} />
             <AuthorData deck={deck} highlight={view.highlight} canEdit={canEdit} onDone={props.reload} />
           </div>
         </div>
-        <aside className="flex min-h-[560px] shrink-0 flex-col border-t border-line-soft bg-surface lg:min-h-0 lg:w-[380px] lg:border-l lg:border-t-0 xl:w-[420px]">
+        <ResizeHandle width={sideWidth} onChange={setSideWidth} onDragState={setDragging} />
+        <aside style={{ '--side-w': `${sideWidth}px` } as CSSProperties}
+          className="flex min-h-[560px] shrink-0 flex-col border-t border-line-soft bg-surface lg:min-h-0 lg:w-[var(--side-w)] lg:border-t-0">
           <SidePanel deckId={deck.id} slide={slide.n} tab={view.tab} onTab={view.setTab} onJump={view.jump} onTrace={view.setTraceId}
             onOpenInfluence={(id) => void view.dna.open(id)} dnaVersion={view.dna.version} admin={props.admin} slideChat={slideChat} deckChat={deckChat} />
         </aside>

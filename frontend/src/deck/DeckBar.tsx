@@ -25,7 +25,7 @@ export function DeckBar({ deck, presentTo, back, canDownload, onShare, onInfluen
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </Link>
       )}
-      <h1 className="min-w-0 truncate font-display text-lg font-semibold text-ink-strong md:text-xl">{deck.title}</h1>
+      <h1 className="min-w-0 break-words font-display text-lg font-semibold leading-snug text-ink-strong md:text-xl">{deck.title}</h1>
       <VisibilityBadge visibility={deck.visibility} />
       <span className="text-xs text-ink-muted">{deck.slides.length} slides</span>
       <span className="flex-1" />

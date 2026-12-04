@@ -55,9 +55,9 @@ export function SlideRail({ slides, shell, current, onSelect, selected, onToggle
                 onClick={(e) => open(e, s.n)} onContextMenu={(e) => contextMenu(e, s.n)}
                 className={cn('block w-full rounded-md p-1.5 text-left transition-colors hover:bg-surface-hover', active && 'bg-surface-selected', chosen && 'ring-2 ring-brand/40')}>
                 <SlideFrame slide={s} shell={shell} thumb className={cn('rounded border', active ? 'border-brand' : 'border-line-soft')} />
-                <span className="mt-1.5 flex items-baseline gap-1.5 text-xs">
-                  <span className={cn('font-semibold', active ? 'text-brand' : 'text-ink-muted')}>{s.n}</span>
-                  <span className="truncate text-ink">{s.title || `Slide ${s.n}`}</span>
+                <span className="mt-1.5 flex items-start gap-1.5 text-xs">
+                  <span className={cn('shrink-0 font-semibold leading-snug', active ? 'text-brand' : 'text-ink-muted')}>{s.n}</span>
+                  <span className="min-w-0 break-words leading-snug text-ink">{s.title || `Slide ${s.n}`}</span>
                 </span>
               </button>
             </li>
