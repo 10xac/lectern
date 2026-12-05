@@ -17,7 +17,7 @@ from lectern.models import Deck
 from lectern.search import bm25
 
 ORDER = {"high": 0, "medium": 1, "low": 2, "general": 3}
-LAYER = {"deck": 0, "influence": 1, "file": 1, "url": 1, "component": 2, "slide": 3}
+LAYER = {"deck": 0, "influence": 1, "file": 1, "url": 1, "ledger": 1, "component": 2, "slide": 3}
 
 
 def _node(nodes: dict[str, dict[str, Any]], node_id: str, node_type: str, label: str, **extra: Any) -> str:
@@ -87,6 +87,9 @@ def component(
 def ref_node(dna: DNA, nodes: dict[str, dict[str, Any]], ref: dict[str, Any]) -> str:
     if ref["type"] == "url":
         return _node(nodes, f"url:{ref['url']}", "url", ref.get("label") or ref["url"], url=ref["url"])
+    if ref["type"] == "ledger":
+        eid = str(ref.get("event_id") or "")
+        return _node(nodes, f"ledger:{eid}", "ledger", ref.get("label") or f"ledger:{eid}", event_id=eid)
     try:
         file = dna.files.by_id(ref["file_id"])
         return _node(
@@ -117,7 +120,12 @@ def text(dna: DNA, deck: Deck, n: int | None = None) -> str:
         scope = "the whole deck" if inf.scope.kind == "deck" else f"slide{plural} {numbers}"
         who = inf.author.name + (f" ({inf.author.model})" if inf.author.model else "")
         line = f"- ({inf.degree}) {inf.title}{on}: {inf.kind} by {who}, for {scope} [dna:{inf.id}]"
-        refs = [r.label or r.url or dna_file_label(dna, r.file_id) for r in inf.refs]
+        refs = [
+            r.label
+            or r.url
+            or (f"ledger:{r.event_id}" if r.type == "ledger" else dna_file_label(dna, r.file_id))
+            for r in inf.refs
+        ]
         if refs:
             line += "; refs: " + "; ".join(refs)
         for file_id, (then, now) in dna.stale(inf).items():

@@ -44,6 +44,8 @@ from lectern.hub import Hub
 from lectern.jobs.manager import JobManager
 from lectern.jobs.routes import add_job_routes
 from lectern.jobs.system1 import resolve_system1
+from lectern.ledger import Ledger
+from lectern.ledger.routes import add_ledger_routes
 from lectern.models import Attachment, Deck, Trace
 from lectern.oauth import OAuth
 from lectern.oauth_routes import add_oauth_routes
@@ -112,10 +114,13 @@ def build_hub(
     per_instance = providers or (None if provider else provider_for)
     files = Files(db, blobs or (MemoryBlobs() if store else blobs_from_env()))
     dna = DNA(db, files)
-    jobs = JobManager(db, model, per_instance, clock=clock or time.perf_counter, http=http, dna=dna)
+    ledger = Ledger(db)
+    jobs = JobManager(
+        db, model, per_instance, clock=clock or time.perf_counter, http=http, dna=dna, ledger=ledger
+    )
     users = Users(db)
     issuer = (os.environ.get("LECTERN_PUBLIC_URL") or "http://127.0.0.1:8000").rstrip("/")
-    return Hub(db, files, dna, jobs, users, settings, OAuth(db, users, issuer, f"{issuer}/mcp"))
+    return Hub(db, files, dna, jobs, users, settings, OAuth(db, users, issuer, f"{issuer}/mcp"), ledger)
 
 
 def create_app(*args: Any, **kwargs: Any) -> FastAPI:
@@ -133,7 +138,7 @@ def create_app(*args: Any, **kwargs: Any) -> FastAPI:
         async with mcp.session_manager.run():
             yield
 
-    app = FastAPI(title="lectern", version="0.4.1", lifespan=lifespan)
+    app = FastAPI(title="lectern", version="0.5.0", lifespan=lifespan)
     app.state.hub = hub
     guard.install(app, hub.users)
     add_auth_routes(app, hub.users, hub.settings, guard.auth_on(os.environ))
@@ -179,6 +184,7 @@ def create_app(*args: Any, **kwargs: Any) -> FastAPI:
     add_agent_routes(app, hub)
     add_job_routes(app, jobs, hub.deck)
     add_dna_routes(app, hub, read_upload)
+    add_ledger_routes(app, hub)
     static = os.environ.get("LECTERN_STATIC")  # the built web app, served by the same process
     if static and Path(static).is_dir():
         app.mount("/", WebApp(directory=static, html=True), name="web")

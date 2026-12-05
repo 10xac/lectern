@@ -2,8 +2,8 @@
 // in production the same server serves the app and maps /api/* itself.
 import type {
   AccessToken, Attachment, ConsentView, Connection, Deck, DeckSummary, DnaGraph, Influence, InfluenceIn,
-  Job, JobEvent, Me, ModelSettings, OAuthClient, Reconciled, Sharing, Slide, SlideChange, StoredFile, ThreadMessage, Trace,
-  User, Visibility,
+  Job, JobEvent, LedgerEvent, LedgerView, Me, ModelSettings, OAuthClient, Reconciled, Sharing, Slide, SlideChange,
+  StoredFile, ThreadMessage, Trace, User, VerdictIn, Visibility,
 } from './types';
 
 export type * from './types';
@@ -104,6 +104,12 @@ export const api = {
   deckFiles: (deckId: number) => call<StoredFile[]>(`/files?deck=${deckId}`),
   dnaGraph: (deckId: number, slide?: number) => call<DnaGraph>(`${deckPath(deckId, slide)}/dna`),
   dnaText: (deckId: number, slide?: number) => call<{ text: string }>(`${deckPath(deckId, slide)}/dna?format=text`),
+  ledger: (deckId: number, slide?: number) =>
+    call<LedgerView>(`/decks/${deckId}/ledger${slide ? `?slide=${slide}` : ''}`),
+  addLedgerVerdict: (deckId: number, body: VerdictIn) =>
+    send<LedgerEvent>('POST', `/decks/${deckId}/ledger/verdicts`, body),
+  syncLedger: (deckId: number, body: { sync_url?: string; token?: string }) =>
+    send<{ synced_count: number; url: string }>('POST', `/decks/${deckId}/ledger/sync`, body),
   reconcile: () => send<Reconciled>('POST', '/files/reconcile'),
   relink: (fileId: string, path: string) => send<StoredFile>('POST', `/files/${fileId}/relink`, { path }),
   forget: (fileId: string) => send<void>('DELETE', `/files/${fileId}`),

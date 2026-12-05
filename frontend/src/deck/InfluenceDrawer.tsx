@@ -1,6 +1,6 @@
 import { MousePointerClick } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, type Degree, type Influence, type InfluenceKind } from '../api';
+import { api, type Degree, type Influence, type InfluenceKind, type Slide, type UnitElement } from '../api';
 import { Button } from '../components/ui/Button';
 import { ErrorText } from '../components/ui/ErrorText';
 import { Field, Input, TextArea } from '../components/ui/Field';
@@ -14,6 +14,15 @@ const DEGREES: Degree[] = ['high', 'medium', 'low', 'general'];
 /** The targetable elements in a slide's markup (ingest gives them `data-lectern-id`). */
 export const elementsOf = (html: string | null) =>
   [...(html ?? '').matchAll(/<(\w+)[^>]*\sdata-lectern-id="([^"]+)"/g)].map((m) => ({ tag: m[1], id: m[2] }));
+
+/** Targetable elements across HTML slides AND structured Markdown, Table and Graph units. */
+export function elementsOfUnit(slide?: Slide): { id: string; tag?: string }[] {
+  const htmlEls = elementsOf(slide?.html ?? null);
+  const specEls = Array.isArray(slide?.spec?.elements) ? (slide.spec.elements as UnitElement[]) : [];
+  const seen = new Map<string, { id: string; tag?: string }>();
+  for (const el of [...htmlEls, ...specEls]) if (el.id && !seen.has(el.id)) seen.set(el.id, el);
+  return [...seen.values()];
+}
 
 const blank = (current: number, slides?: number[]): Form => ({
   scope: slides && slides.length > 1 ? { kind: 'slides', slides } : { kind: 'slide', slides: [slides?.[0] ?? current] },

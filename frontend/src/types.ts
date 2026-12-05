@@ -1,13 +1,22 @@
 // The shapes of lectern's HTTP API (re-exported by api.ts).
 
-export type SourceKind = 'html' | 'pptx' | 'gslides' | 'dossier';
+export type UnitKind = 'slide' | 'markdown' | 'doc' | 'table' | 'graph';
+export type SourceKind = 'html' | 'pptx' | 'gslides' | 'folder' | 'dossier' | 'markdown' | 'table' | 'graph';
+
+export interface UnitElement {
+  id: string;
+  tag: string;
+  label?: string;
+}
 
 export interface Slide {
   n: number;
+  kind?: UnitKind;
   title: string;
   body: string;
   notes: string;
   html: string | null;
+  spec?: Record<string, unknown> | null;
   persona: string | null;
   file_id?: string | null;
   /** Where the slide came from in the uploaded file (e.g. a reveal.js section id), if anywhere. */
@@ -16,10 +25,12 @@ export interface Slide {
 
 /** The fields of a slide people can edit (PATCH) or start a new slide with (POST). */
 export interface SlideChange {
+  kind?: UnitKind;
   title?: string;
   body?: string;
   notes?: string;
   html?: string;
+  spec?: Record<string, unknown> | null;
 }
 
 export interface Attachment {
@@ -44,6 +55,7 @@ export interface Deck extends DeckSummary {
   shell?: string | null;
   /** The uploaded original, if the deck came from a file (null when built slide by slide). */
   file_id?: string | null;
+  meta?: Record<string, unknown> | null;
   slides: Slide[];
   attachments: Attachment[];
 }
@@ -54,6 +66,7 @@ export interface Citation {
   attachment: number | null;
   influence?: string | null;
   file?: string | null;
+  ledger?: string | null;
 }
 
 export type Degree = 'high' | 'medium' | 'low' | 'general';
@@ -61,9 +74,10 @@ export type InfluenceKind = 'idea' | 'reasoning' | 'explanation' | 'note' | 'cit
 export type ComponentKind = 'whole' | 'text' | 'image' | 'chart' | 'layout' | 'concept' | 'element';
 
 export interface Ref {
-  type: 'url' | 'file';
+  type: 'url' | 'file' | 'ledger';
   url?: string | null;
   file_id?: string | null;
+  event_id?: string | null;
   label?: string | null;
 }
 
@@ -100,13 +114,14 @@ export interface StoredFile {
 
 export interface DnaNode {
   id: string;
-  type: 'deck' | 'slide' | 'component' | 'influence' | 'file' | 'url';
+  type: 'deck' | 'slide' | 'component' | 'influence' | 'file' | 'url' | 'ledger';
   label: string;
   layer: number;
   degree?: Degree;
   kind?: string;
   author?: string;
   component?: string;
+  event_id?: string;
   stale?: boolean;
 }
 
@@ -266,4 +281,70 @@ export interface ConsentView {
   client: string;
   redirect_host: string | null;
   scopes: string[];
+}
+
+export type VerdictStatus = 'accepted' | 'rejected' | 'mastered' | 'bridge_needed';
+
+export interface ReferenceCut {
+  ref_id?: string | null;
+  target_event?: string | null;
+  target_ref?: string | null;
+  ord: number;
+  taken_as: string;
+  acceptance: 'accepted' | 'rejected' | 'pending';
+  cut_info: string;
+  cut_basis: string;
+}
+
+export interface LedgerPointer {
+  rel: string;
+  to: string;
+}
+
+export interface LedgerEvent {
+  event_id: string;
+  deck_id: number;
+  seq: number;
+  hlc: string;
+  emitter_id: string;
+  emitter_class: 'participant' | 'substrate';
+  channel: string;
+  declared_mode: 'action' | 'experience';
+  payload_type: string;
+  title: string;
+  summary: string;
+  scope_slides: number[];
+  element_id?: string | null;
+  refs: ReferenceCut[];
+  pointers: LedgerPointer[];
+  meta: Record<string, unknown>;
+  origin: 'imported' | 'lectern';
+  prev_hash: string;
+  hash: string;
+  created_at: number;
+  synced_at?: number | null;
+}
+
+export interface LedgerView {
+  meta: Record<string, unknown>;
+  chain: {
+    valid: boolean;
+    count: number;
+    imported_count: number;
+    local_count: number;
+    head_hash: string | null;
+  };
+  events: LedgerEvent[];
+}
+
+export interface VerdictIn {
+  status: VerdictStatus;
+  title: string;
+  rationale?: string;
+  slide?: number | null;
+  element_id?: string | null;
+  concept_ids?: string[];
+  target_event_id?: string | null;
+  altitude?: string | null;
+  author?: string;
 }

@@ -9,22 +9,25 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
-SourceKind = Literal["html", "pptx", "gslides", "folder", "dossier"]  # folder: one file per slide
+UnitKind = Literal["slide", "markdown", "doc", "table", "graph"]
+SourceKind = Literal["html", "pptx", "gslides", "folder", "dossier", "markdown", "table", "graph"]
 AgentName = str  # "slide-<n>" or "deck"
 
 MAX_QUESTION_CHARS = 1000
 
 
 class Slide(BaseModel):
-    """One slide: its text, its presenter notes and, for HTML decks, its own markup."""
+    """One workspace unit (slide, markdown, doc, table or graph): 1-indexed within its deck."""
 
     n: int
+    kind: UnitKind = "slide"
     title: str = ""
     body: str = ""
     notes: str = ""
     html: str | None = None
+    spec: dict[str, Any] | None = None
     persona: str | None = None
     agent: dict[str, Any] | None = None  # this slide's AgentSpec layer
     file_id: str | None = None  # in a folder deck, the slide's own file
@@ -44,6 +47,7 @@ class Deck(BaseModel):
     visibility: Literal["private", "public", "password"] = "private"  # who may see it (decision D14)
     outline: str = ""
     shell: str | None = None  # an HTML deck's document around one slide (its head, fonts, scripts)
+    meta: dict[str, Any] | None = None  # optional stream/digest/sync metadata (v0.5)
     slides: list[Slide] = Field(default_factory=list)
 
     def slide(self, n: int) -> Slide | None:
@@ -98,6 +102,20 @@ class Citation(BaseModel):
     attachment: int | None = None
     influence: str | None = None  # a DNA record the answer used: the chip opens it
     file: str | None = None  # a reference file (``file:<id>:p<page>``)
+    ledger: str | None = None  # a Nabla/Lectern ledger event (``ledger:<event_id>``)
+
+    @model_serializer
+    def _serialize(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "block_id": self.block_id,
+            "slide": self.slide,
+            "attachment": self.attachment,
+            "influence": self.influence,
+            "file": self.file,
+        }
+        if self.ledger is not None:
+            out["ledger"] = self.ledger
+        return out
 
 
 class Answer(BaseModel):
@@ -143,6 +161,8 @@ def citation_for(block_id: str) -> Citation:
         return Citation(block_id=block_id, influence=parts[1])
     if parts[0] == "file" and len(parts) >= 2:
         return Citation(block_id=block_id, file=parts[1])
+    if parts[0] == "ledger" and len(parts) >= 2:
+        return Citation(block_id=block_id, ledger=parts[1])
     return Citation(block_id=block_id)
 
 

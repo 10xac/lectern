@@ -23,7 +23,8 @@ from lectern.agents.spec import SpecError
 from lectern.dna import Author, Influence, InfluenceIn, InfluencePatch, Ref
 from lectern.files import MAX_BYTES, FileError, Mode, Reconciled, StoredFile
 from lectern.hub import Hub
-from lectern.models import IngestError, Job
+from lectern.ledger import LedgerEvent, LedgerEventIn, VerdictIn, VerdictStatus
+from lectern.models import IngestError, Job, UnitKind
 from lectern.sharing import Sharing
 
 INSTRUCTIONS = (
@@ -208,26 +209,30 @@ class Tools:
         self,
         deck_id: int,
         n: int,
+        kind: UnitKind | None = None,
         title: str | None = None,
         body: str | None = None,
         notes: str | None = None,
         html: str | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Change a slide's title, text, presenter notes or HTML; it keeps its id and DNA."""
-        patch = {"title": title, "body": body, "notes": notes, "html": html}
+        """Change a unit's kind, title, text, notes, HTML or spec; it keeps its id and DNA."""
+        patch = {"kind": kind, "title": title, "body": body, "notes": notes, "html": html, "spec": spec}
         return self.hub.update_slide(deck_id, n, {k: v for k, v in patch.items() if v is not None})
 
     def insert_slide(
         self,
         deck_id: int,
         at: int | None = None,
+        kind: UnitKind | None = None,
         title: str | None = None,
         body: str | None = None,
         notes: str | None = None,
         html: str | None = None,
+        spec: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Add a slide at position at (1-based; the end when left out) with text or HTML."""
-        fields = {"title": title, "body": body, "notes": notes, "html": html}
+        """Add a unit (slide, markdown, doc, table or graph) at 1-based position at."""
+        fields = {"kind": kind, "title": title, "body": body, "notes": notes, "html": html, "spec": spec}
         return self.hub.insert_slide(deck_id, at, {k: v for k, v in fields.items() if v is not None})
 
     def duplicate_slide(self, deck_id: int, n: int) -> dict[str, Any]:
@@ -251,6 +256,55 @@ class Tools:
     def get_job(self, job_id: str) -> Job:
         """A job's status, answer (with citations) and per-source confidence."""
         return self.hub.get_job(job_id)
+
+    def get_ledger(
+        self,
+        deck_id: int,
+        slide: int | None = None,
+        mode: str | None = None,
+        acceptance: str | None = None,
+    ) -> dict[str, Any]:
+        """Read a workspace's Nabla-compatible epistemic ledger events and BLAKE2b chain verification."""
+        return self.hub.get_ledger(deck_id, slide=slide, mode=mode, acceptance=acceptance)
+
+    def add_ledger_event(self, deck_id: int, event: LedgerEventIn) -> LedgerEvent:
+        """Append a signed/hash-chained emission, Luhmannian reference cut or pointer to the deck's ledger."""
+        return self.hub.add_ledger_event(deck_id, event)
+
+    def record_ledger_verdict(
+        self,
+        deck_id: int,
+        status: VerdictStatus,
+        title: str,
+        rationale: str = "",
+        slide: int | None = None,
+        element_id: str | None = None,
+        concept_ids: list[str] | None = None,
+        target_event_id: str | None = None,
+        altitude: str | None = None,
+        ctx: Context | None = None,
+    ) -> LedgerEvent:
+        """Record a comprehension or review verdict (accepted, rejected, mastered, bridge_needed)."""
+        person = person_of(ctx)
+        who = person.email if person is not None else "mcp"
+        verdict = VerdictIn(
+            status=status,
+            title=title,
+            rationale=rationale,
+            slide=slide,
+            element_id=element_id,
+            concept_ids=concept_ids or [],
+            target_event_id=target_event_id,
+            altitude=altitude,
+            author=who,
+        )
+        return self.hub.record_ledger_verdict(deck_id, verdict)
+
+    def sync_ledger(
+        self, deck_id: int, sync_url: str | None = None, token: str | None = None
+    ) -> dict[str, Any]:
+        """Push unsynced Lectern ledger verdicts/events back to Nabla's HTTP control plane."""
+        return self.hub.sync_ledger(deck_id, sync_url=sync_url, token=token)
 
 
 TOOLS = [name for name in vars(Tools) if not name.startswith("_")]

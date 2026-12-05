@@ -1,6 +1,6 @@
-import { Presentation } from 'lucide-react';
+import { FileCode2, FolderKanban, Network, Presentation, Table2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, type DeckSummary } from '../api';
+import { api, type DeckSummary, type SourceKind } from '../api';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorText } from '../components/ui/ErrorText';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -11,20 +11,25 @@ import { Page } from '../layout/AppShell';
 import { useLoad } from '../lib/useLoad';
 import { DeckMenu } from './DeckMenu';
 
-const SOURCE = {
-  html: { label: 'HTML', tone: 'cyan' },
-  pptx: { label: 'PowerPoint', tone: 'orange' },
-  gslides: { label: 'Google Slides', tone: 'teal' },
-  dossier: { label: 'Nabla dossier', tone: 'brand' },
-} as const;
+const SOURCE: Record<SourceKind, { label: string; tone: 'cyan' | 'orange' | 'teal' | 'brand' | 'neutral'; Icon: typeof Presentation }> = {
+  html: { label: 'HTML', tone: 'cyan', Icon: Presentation },
+  pptx: { label: 'PowerPoint', tone: 'orange', Icon: Presentation },
+  gslides: { label: 'Google Slides', tone: 'teal', Icon: Presentation },
+  dossier: { label: 'Nabla dossier', tone: 'brand', Icon: Network },
+  markdown: { label: 'Markdown / Doc', tone: 'teal', Icon: FileCode2 },
+  table: { label: 'Table', tone: 'orange', Icon: Table2 },
+  graph: { label: 'Graph', tone: 'brand', Icon: Network },
+  folder: { label: 'Workspace', tone: 'neutral', Icon: FolderKanban },
+};
 
 function DeckCard({ deck, onChanged }: { deck: DeckSummary; onChanged: () => void }) {
   const source = SOURCE[deck.source] ?? SOURCE.html;
+  const Icon = source.Icon;
   return (
     <li className="relative">
       <Link to={`/deck/${deck.id}`} className="group block h-full rounded-lg border border-line-soft bg-surface transition-shadow hover:shadow-card focus-visible:shadow-card">
         <div className="flex aspect-video items-center justify-center rounded-t-lg bg-gradient-to-br from-brand-soft to-surface-sunken">
-          <Presentation className="h-10 w-10 text-brand/60 transition-transform group-hover:scale-110" aria-hidden />
+          <Icon className="h-10 w-10 text-brand/60 transition-transform group-hover:scale-110" aria-hidden />
         </div>
         <div className="p-4">
           <h2 className="truncate font-display text-base font-medium text-ink-strong group-hover:text-brand">{deck.title}</h2>
@@ -45,11 +50,13 @@ export function DecksPage() {
   const { data, error, reload } = useLoad(api.listDecks);
   const navigate = useNavigate();
   const upload = (
-    <UploadButton label="Upload deck" variant="primary" accept=".html,.htm,.pptx,.nabla.json,.json" upload={api.uploadDeck} onDone={(d) => navigate(`/deck/${d.id}`)} />
+    <UploadButton label="Upload deck" variant="primary"
+      accept=".html,.htm,.pptx,.md,.markdown,.txt,.csv,.tsv,.nabla.json,.json"
+      upload={api.uploadDeck} onDone={(d) => navigate(`/deck/${d.id}`)} />
   );
   return (
     <Page>
-      <PageHeader title="Decks" description="Upload an HTML artifact, a PowerPoint file or a Google Slides export. Every slide gets its own agent." actions={upload} />
+      <PageHeader title="Decks" description="Upload presentations, Markdown papers, CSV tables, Concept/Sheaf graphs or Nabla dossiers. Every unit gets its own agent, DNA and Ledger." actions={upload} />
       <ErrorText>{error}</ErrorText>
       {!data && !error && <p className="text-ink-muted" role="status">Loading decks…</p>}
       {data?.length === 0 && <EmptyState title="No decks yet" description="Upload one, or run make seed on the server." action={upload} />}

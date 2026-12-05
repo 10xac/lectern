@@ -1,19 +1,22 @@
-import { Database, FileText, Globe, History, Presentation, Sparkles } from 'lucide-react';
+import { Database, FileText, Globe, History, Presentation, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Citation } from '../api';
 
-/** "slide:4:notes" → "slide 4 · notes", "att:2:0" → "data 2 · part 1", "deck:outline" → "outline". */
+/** "slide:4:notes" → "slide 4 · notes", "att:2:0" → "data 2 · part 1", "ledger:e5" → "ledger · e5". */
 export function chipLabel(blockId: string): string {
   const [kind, a, b] = blockId.split(':');
   if (kind === 'slide') return `slide ${a} · ${b}`;
   if (kind === 'att') return `data ${a} · part ${Number(b) + 1}`;
   if (kind === 'dna') return 'DNA';
+  if (kind === 'ledger') return `ledger · ${a}`;
   if (kind === 'file') return `reference${b ? ` · ${b.replace('p', 'p.')}` : ''}`;
   if (kind === 'web') return `web ${a}`;
   if (kind === 'mem') return 'earlier answer';
   return a ?? kind;
 }
 
-const ICONS: Record<string, typeof Globe> = { slide: Presentation, att: Database, dna: Sparkles, file: FileText, web: Globe, mem: History };
+const ICONS: Record<string, typeof Globe> = {
+  slide: Presentation, att: Database, dna: Sparkles, ledger: ShieldCheck, file: FileText, web: Globe, mem: History,
+};
 
 /** Citation markers like [slide:4:notes] are shown as chips, so they are removed from the text. */
 export const stripMarkers = (text: string) => text.replace(/\s*\[[a-z]+(?::[\w.-]+)+\]/g, '').trim();

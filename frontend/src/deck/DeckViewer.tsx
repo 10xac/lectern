@@ -7,14 +7,14 @@ import { cn } from '../lib/cn';
 import { AuthorData } from './AuthorData';
 import { BulkNotes } from './BulkNotes';
 import { DeckBar } from './DeckBar';
-import { elementsOf, InfluenceDrawer } from './InfluenceDrawer';
+import { elementsOfUnit, InfluenceDrawer } from './InfluenceDrawer';
 import { ShareDialog } from './ShareDialog';
 import { SidePanel } from './SidePanel';
 import { NotesPanel, SlideTitle, type EditSlide } from './SlideEdits';
-import { SlideFrame } from './SlideFrame';
 import { SlideActionDialogs } from './SlideMenu';
 import { SlideRail } from './SlideRail';
 import { TraceDrawer } from './TraceDrawer';
+import { UnitStage } from './UnitStage';
 import { useDeckView } from './useDeckView';
 import { useSlideActions } from './useSlideActions';
 
@@ -116,7 +116,7 @@ export function DeckViewer(props: ViewerProps) {
                 <Button variant="ghost" size="icon" aria-label="Next slide" disabled={slide.n >= deck.slides.length} onClick={() => view.go(slide.n + 1)}><ChevronRight className="h-4 w-4" aria-hidden /></Button>
               </div>
             </div>
-            <SlideFrame slide={slide} shell={deck.shell} picking={view.dna.picking} className="rounded-lg shadow-card" />
+            <UnitStage slide={slide} shell={deck.shell} picking={view.dna.picking} />
             <NotesPanel key={slide.n} slide={slide} edit={edit} open={notesOpen} onToggle={() => setNotesOpen((o) => !o)} />
             <AuthorData deck={deck} highlight={view.highlight} canEdit={canEdit} onDone={props.reload} />
           </div>
@@ -125,7 +125,8 @@ export function DeckViewer(props: ViewerProps) {
         <aside style={{ '--side-w': `${sideWidth}px` } as CSSProperties}
           className="flex min-h-[560px] shrink-0 flex-col border-t border-line-soft bg-surface lg:min-h-0 lg:w-[var(--side-w)] lg:border-t-0">
           <SidePanel deckId={deck.id} slide={slide.n} tab={view.tab} onTab={view.setTab} onJump={view.jump} onTrace={view.setTraceId}
-            onOpenInfluence={(id) => void view.dna.open(id)} dnaVersion={view.dna.version} admin={props.admin} slideChat={slideChat} deckChat={deckChat} />
+            onOpenInfluence={(id) => void view.dna.open(id)} dnaVersion={view.dna.version} admin={props.admin} canEdit={canEdit}
+            highlightLedger={view.highlightLedger} slideChat={slideChat} deckChat={deckChat} />
         </aside>
       </div>
       {canEdit && <SlideActionDialogs actions={actions} />}
@@ -166,7 +167,7 @@ function Overlays({ deck, view, slideN, share, setShare, bulkNotes, setBulkNotes
       {dna.drawer && (
         <InfluenceDrawer
           key={dna.drawer.existing?.id ?? `new-${slideN}-${dna.drawer.slides?.join(',') ?? ''}`}
-          deckId={deck.id} slides={deck.slides} current={slideN} scoped={dna.drawer.slides} elements={elementsOf(slide?.html ?? null)}
+          deckId={deck.id} slides={deck.slides} current={slideN} scoped={dna.drawer.slides} elements={elementsOfUnit(slide)}
           picking={dna.picking} picked={dna.picked} onPick={dna.pick} onStopPicking={dna.stopPicking}
           existing={dna.drawer.existing} readOnly={!canEdit} author={author} onClose={dna.close} onSaved={dna.saved}
         />

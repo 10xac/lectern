@@ -36,7 +36,7 @@ from lectern.models import IngestError
 from lectern.providers.base import get_provider, provider_for
 from lectern.store import Store
 
-DECK_SUFFIXES = (".html", ".pptx", ".json")
+DECK_SUFFIXES = (".html", ".pptx", ".json", ".md", ".markdown", ".txt", ".csv", ".tsv")
 
 
 def ingest_file(store: Store, path: Path) -> int | None:
@@ -122,7 +122,7 @@ def run_command(store: Store, args: argparse.Namespace) -> int:
     return 0
 
 
-DNA_COMMANDS = ("mcp", "put-slide", "add-influence", "dna", "reconcile", "users")
+DNA_COMMANDS = ("mcp", "put-slide", "add-influence", "dna", "ledger", "reconcile", "users")
 
 
 def add_dna_commands(sub: Any) -> None:
@@ -138,6 +138,10 @@ def add_dna_commands(sub: Any) -> None:
     p_dna.add_argument("deck", type=int)
     p_dna.add_argument("--slide", type=int)
     p_dna.add_argument("--graph", action="store_true")
+    p_led = sub.add_parser("ledger")
+    p_led.add_argument("deck", type=int)
+    p_led.add_argument("--slide", type=int)
+    p_led.add_argument("--export", action="store_true")
     sub.add_parser("reconcile")
     p_users = sub.add_parser("users")
     p_users.add_argument("action", choices=["create-admin", "list"])
@@ -162,6 +166,8 @@ def dna_command(store: Store, args: argparse.Namespace) -> int:
     elif args.cmd == "dna":
         dna = hub.get_dna(args.deck, args.slide, "graph" if args.graph else "text")
         out = dna if args.graph else dna["text"]
+    elif args.cmd == "ledger":
+        out = hub.export_ledger(args.deck) if args.export else hub.get_ledger(args.deck, args.slide)
     elif args.cmd == "users":
         return users_command(hub, args)
     else:

@@ -34,6 +34,9 @@ export function fakeDeckServer() {
   });
   vi.mocked(api.dnaGraph).mockResolvedValue({ nodes: [], edges: [] });
   vi.mocked(api.dnaText).mockResolvedValue({ text: '' });
+  vi.mocked(api.ledger).mockResolvedValue({
+    meta: {}, chain: { valid: true, count: 0, imported_count: 0, local_count: 0, head_hash: null }, events: [],
+  });
   vi.mocked(api.deckFiles).mockResolvedValue([]);
   return { threads, watchers, state, finish };
 }

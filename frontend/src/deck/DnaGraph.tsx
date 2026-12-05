@@ -11,7 +11,9 @@ const PAD_Y = 54;
 const LAYER_NAMES = ['Deck', 'Influences & Sources', 'Concepts & Targets', 'Slides'];
 
 export const DEGREE_COLOURS: Record<string, string> = { high: '#CF1322', medium: '#FA8C16', low: '#16A34A', general: '#64748B' };
-const TYPE_COLOUR: Record<string, string> = { deck: '#4F46E5', slide: '#2563EB', component: '#0D9488', file: '#0284C7', url: '#7C3AED' };
+const TYPE_COLOUR: Record<string, string> = {
+  deck: '#4F46E5', slide: '#2563EB', component: '#0D9488', file: '#0284C7', url: '#7C3AED', ledger: '#059669',
+};
 
 const PALETTE = {
   light: {

@@ -49,10 +49,11 @@ class Target(Strict):
 
 
 class Ref(Strict):
-    type: Literal["url", "file"]
+    type: Literal["url", "file", "ledger"]
     url: str | None = Field(default=None, max_length=2000)
     file_id: str | None = None
     path: str | None = None  # a convenience on input: resolved to file_id
+    event_id: str | None = Field(default=None, max_length=200)
     label: str | None = Field(default=None, max_length=200)
     quote: str | None = Field(default=None, max_length=2000)
 
@@ -131,6 +132,9 @@ class DNA:
             if ref.type == "file":
                 file = self.files.get(ref.path) if ref.path else self.files.by_id(ref.file_id or "")
                 ref = ref.model_copy(update={"file_id": file.id, "path": None})
+            elif ref.type == "ledger":
+                if not ref.event_id:
+                    raise FileError(422, "a ledger reference needs an event_id")
             elif not ref.url:
                 raise FileError(422, "a url reference needs a url")
             refs.append(ref)

@@ -16,6 +16,7 @@ from lectern.files import FileError, Files, Mode, Reconciled, StoredFile
 from lectern.ingest import nabla_dossier, pptx_html
 from lectern.ingest.html_artifact import element_ids
 from lectern.jobs.manager import JobManager
+from lectern.ledger import Ledger, LedgerEvent, LedgerEventIn, VerdictIn
 from lectern.manage import Manager
 from lectern.models import Deck, IngestError, Job
 from lectern.oauth import OAuth
@@ -36,9 +37,11 @@ class Hub:
         users: Users,
         settings: Settings,
         oauth: OAuth,
+        ledger: Ledger | None = None,
     ) -> None:
         self.store, self.files, self.dna, self.jobs = store, files, dna, jobs
         self.users, self.settings, self.oauth = users, settings, oauth
+        self.ledger = ledger or Ledger(store)
         self.manage = Manager(store, files)
 
     # decks and slides ---------------------------------------------------------------------------
@@ -55,14 +58,22 @@ class Hub:
         return [{"id": d.id, "title": d.title, "source": d.source} for d in self.store.list_decks()]
 
     def slide_info(self, deck: Deck, n: int) -> dict[str, Any]:
-        """A slide with what an AI needs to target it: its lasting id, file path and element ids."""
+        """A slide/unit with what an AI needs to target it: its lasting id, file path and element ids."""
         slide = deck.slide(n)
         assert slide is not None
         path = self.files.by_id(slide.file_id).path if slide.file_id else None
+        spec_els = (
+            [e for e in slide.spec.get("elements", []) if isinstance(e, dict) and e.get("id")]
+            if isinstance(slide.spec, dict) and isinstance(slide.spec.get("elements"), list)
+            else []
+        )
+        seen: dict[str, dict[str, Any]] = {}
+        for item in [*element_ids(slide.html), *spec_els]:
+            seen.setdefault(str(item["id"]), item)
         return slide.model_dump() | {
             "ref": deck.slide_ref(slide),
             "path": path,
-            "elements": element_ids(slide.html),
+            "elements": list(seen.values()),
         }
 
     def get_deck(self, deck_id: int) -> dict[str, Any]:
@@ -93,13 +104,16 @@ class Hub:
         return self.deck(deck_id)
 
     def _import_dossier_dna(self, deck_id: int, data: bytes) -> None:
-        """Record a Nabla dossier's embedded influences into the deck's DNA graph."""
+        """Record a Nabla dossier's embedded influences and ledger events into the deck."""
         try:
             items = nabla_dossier.dossier_influences(data)
+            events = nabla_dossier.dossier_ledger(data)
         except IngestError as exc:
             raise FileError(422, str(exc)) from exc
         for item in items:
             self.dna.add(deck_id, item, via="api")
+        if events:
+            self.ledger.add_batch(deck_id, events, origin="imported")
 
     def _draw_pptx(self, deck_id: int, data: bytes) -> None:
         """Give a PowerPoint deck's slides their look (shapes, text, pictures as files)."""
@@ -258,3 +272,34 @@ class Hub:
         if job is None:
             raise FileError(404, f"no job {job_id}")
         return job
+
+    # ledger -------------------------------------------------------------------------------------
+
+    def get_ledger(
+        self,
+        deck_id: int,
+        slide: int | None = None,
+        mode: str | None = None,
+        acceptance: str | None = None,
+    ) -> dict[str, Any]:
+        deck = self.deck(deck_id, slide)
+        return {
+            "meta": deck.meta or {},
+            "chain": self.ledger.verify_chain(deck_id),
+            "events": [e.model_dump() for e in self.ledger.list_events(deck_id, slide, mode, acceptance)],
+        }
+
+    def add_ledger_event(self, deck_id: int, item: LedgerEventIn) -> LedgerEvent:
+        return self.ledger.add_event(deck_id, item, origin="lectern")
+
+    def record_ledger_verdict(self, deck_id: int, verdict: VerdictIn) -> LedgerEvent:
+        return self.ledger.record_verdict(deck_id, verdict)
+
+    def export_ledger(self, deck_id: int) -> str:
+        self.deck(deck_id)
+        return self.ledger.export_jsonl(deck_id)
+
+    def sync_ledger(
+        self, deck_id: int, sync_url: str | None = None, token: str | None = None
+    ) -> dict[str, Any]:
+        return self.ledger.sync_to_nabla(deck_id, self.jobs.http, sync_url=sync_url, token=token)

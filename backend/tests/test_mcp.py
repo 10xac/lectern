@@ -52,6 +52,10 @@ EXPECTED = {
     "share_deck",
     "reconcile_files",
     "relink_file",
+    "get_ledger",
+    "add_ledger_event",
+    "record_ledger_verdict",
+    "sync_ledger",
 }
 
 

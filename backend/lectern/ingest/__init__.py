@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from lectern.ingest import gslides, html_artifact, nabla_dossier, pptx
+from lectern.ingest import graph_data, gslides, html_artifact, markdown_doc, nabla_dossier, pptx, table_data
 from lectern.ingest.detect import detect
 from lectern.models import Deck, SourceKind
 
@@ -13,6 +13,9 @@ ADAPTERS: dict[SourceKind, Callable[[bytes, str], Deck]] = {
     "pptx": pptx.parse,
     "gslides": gslides.parse,
     "dossier": nabla_dossier.parse,
+    "markdown": markdown_doc.parse,
+    "table": table_data.parse,
+    "graph": graph_data.parse,
 }
 
 __all__ = ["ADAPTERS", "detect"]

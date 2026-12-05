@@ -49,6 +49,9 @@ ADDED_COLUMNS = [
     ("decks", "share_hash", "TEXT"),
     ("slides", "ref", "TEXT"),  # an uploaded deck's lasting slide id once its slides were moved
     ("decks", "shell", "TEXT"),  # an HTML deck's document around one slide (v0.4)
+    ("slides", "kind", "TEXT"),  # unit modality: slide | markdown | doc | table | graph (v0.5)
+    ("slides", "spec", "TEXT"),  # structured payload for markdown, table or graph units (v0.5)
+    ("decks", "meta", "TEXT"),  # workspace/ledger metadata: nabla_stream, state_digest, sync_url (v0.5)
 ]
 
 
@@ -63,6 +66,8 @@ CASCADE = [
     ("slides", "deck_id = ?"),
     ("influence_history", "influence_id IN (SELECT id FROM influences WHERE deck_id = ?)"),
     ("influences", "deck_id = ?"),
+    ("ledger_links", "deck_id = ?"),
+    ("ledger_events", "deck_id = ?"),
     ("job_events", "job_id IN (SELECT id FROM jobs WHERE deck_id = ?)"),
     ("jobs", "deck_id = ?"),
     ("slide_messages", "deck_id = ?"),
@@ -108,8 +113,8 @@ class Store:
         """Save a deck and its slides; returns the new deck id."""
         with self.tx() as db:
             cur = db.execute(
-                "INSERT INTO decks (title, source, persona, outline, agent, file_id, folder, shell)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO decks (title, source, persona, outline, agent, file_id, folder, shell, meta)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     deck.title,
                     deck.source,
@@ -119,6 +124,7 @@ class Store:
                     deck.file_id,
                     deck.folder,
                     deck.shell,
+                    dumps(deck.meta),
                 ),
             )
             deck_id = int(cur.lastrowid or 0)
@@ -128,10 +134,24 @@ class Store:
     @staticmethod
     def _insert_slides(db: sqlite3.Connection, deck_id: int, slides: Sequence[Slide]) -> None:
         db.executemany(
-            "INSERT INTO slides (deck_id, n, title, body, notes, html, persona, agent, file_id, ref)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO slides"
+            " (deck_id, n, kind, title, body, notes, html, spec, persona, agent, file_id, ref)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                (deck_id, s.n, s.title, s.body, s.notes, s.html, s.persona, dumps(s.agent), s.file_id, s.ref)
+                (
+                    deck_id,
+                    s.n,
+                    s.kind,
+                    s.title,
+                    s.body,
+                    s.notes,
+                    s.html,
+                    dumps(s.spec),
+                    s.persona,
+                    dumps(s.agent),
+                    s.file_id,
+                    s.ref,
+                )
                 for s in slides
             ],
         )
@@ -181,6 +201,10 @@ class Store:
         with self.tx() as db:
             db.execute("UPDATE decks SET shell = ? WHERE id = ?", (shell, deck_id))
 
+    def set_meta(self, deck_id: int, meta: dict[str, Any] | None) -> None:
+        with self.tx() as db:
+            db.execute("UPDATE decks SET meta = ? WHERE id = ?", (dumps(meta), deck_id))
+
     def deck_by_folder(self, folder: str) -> int | None:
         with self.tx() as db:
             row = db.execute("SELECT id FROM decks WHERE folder = ?", (folder,)).fetchone()
@@ -204,13 +228,16 @@ class Store:
             visibility=row["visibility"] or "private",
             outline=row["outline"],
             shell=row["shell"],
+            meta=loads(row["meta"]),
             slides=[
                 Slide(
                     n=s["n"],
+                    kind=s["kind"] or "slide",
                     title=s["title"],
                     body=s["body"],
                     notes=s["notes"],
                     html=s["html"],
+                    spec=loads(s["spec"]),
                     persona=s["persona"],
                     agent=loads(s["agent"]),
                     file_id=s["file_id"],

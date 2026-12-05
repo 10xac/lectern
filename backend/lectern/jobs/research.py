@@ -25,6 +25,7 @@ from lectern.graph.state import Block
 from lectern.http import Http
 from lectern.jobs.rows import JobRows
 from lectern.jobs.triage import ABOUT_DECK
+from lectern.ledger import Ledger
 from lectern.models import Deck, Job, SourceName, SourceReport
 from lectern.providers.base import Provider
 from lectern.search import bm25, search_attachments, search_slides, tokenize, top_k
@@ -70,6 +71,7 @@ class Context:
     http: Http
     env: Mapping[str, str] = field(default_factory=dict, repr=False)
     dna: DNA | None = None
+    ledger: Ledger | None = None
 
 
 Found = tuple[SourceReport, list[Block]]
@@ -124,6 +126,10 @@ def research_k(ctx: Context, calls: ToolCalls) -> Found:
         dna = search_blocks(ctx.dna, deck, ctx.slide, ctx.question)
         blocks = dna + blocks
         g = min(g, 0.3) if dna else g
+    if ctx.ledger is not None:  # epistemic ledger emissions & Luhmannian cuts are trusted provenance
+        led = ctx.ledger.search_blocks(deck, ctx.slide, ctx.question)
+        blocks = led + blocks
+        g = min(g, 0.25) if led else g
     return report("K", ctx, blocks, calls=1, r=0.9, g_hit=g), blocks
 
 

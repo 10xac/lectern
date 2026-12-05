@@ -1,9 +1,34 @@
+import { FileCode2, FileText, Network, Table2 } from 'lucide-react';
 import { useState, type MouseEvent } from 'react';
-import type { Slide } from '../api';
+import type { Slide, UnitKind } from '../api';
 import { cn } from '../lib/cn';
 import { SlideFrame } from './SlideFrame';
 import { SlideMenu } from './SlideMenu';
 import type { SlideActions } from './useSlideActions';
+
+function RailPreview({ slide, shell, active }: { slide: Slide; shell?: string | null; active: boolean }) {
+  const kind: UnitKind = slide.kind ?? 'slide';
+  if (kind === 'slide') {
+    return <SlideFrame slide={slide} shell={shell} thumb className={cn('rounded border', active ? 'border-brand' : 'border-line-soft')} />;
+  }
+  const Icon = kind === 'table' ? Table2 : kind === 'graph' ? Network : kind === 'doc' ? FileText : FileCode2;
+  const spec = slide.spec ?? {};
+  const meta = kind === 'table' && Array.isArray(spec.rows)
+    ? `${spec.rows.length} rows`
+    : kind === 'graph' && Array.isArray(spec.nodes)
+      ? `${spec.nodes.length} nodes`
+      : kind.toUpperCase();
+  return (
+    <div className={cn('flex aspect-video w-full flex-col justify-between rounded border bg-gradient-to-br from-surface to-surface-muted p-2.5',
+      active ? 'border-brand' : 'border-line-soft')} aria-hidden>
+      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-brand">
+        <Icon className="h-3.5 w-3.5" />
+        <span>{meta}</span>
+      </div>
+      <p className="line-clamp-2 text-[11px] font-medium leading-snug text-ink-strong">{slide.title || `Unit ${slide.n}`}</p>
+    </div>
+  );
+}
 
 interface Props {
   slides: Slide[];
@@ -54,7 +79,7 @@ export function SlideRail({ slides, shell, current, onSelect, selected, onToggle
               <button type="button" aria-label={`Slide ${s.n}: ${s.title || 'untitled'}`} aria-current={active ? 'true' : undefined}
                 onClick={(e) => open(e, s.n)} onContextMenu={(e) => contextMenu(e, s.n)}
                 className={cn('block w-full rounded-md p-1.5 text-left transition-colors hover:bg-surface-hover', active && 'bg-surface-selected', chosen && 'ring-2 ring-brand/40')}>
-                <SlideFrame slide={s} shell={shell} thumb className={cn('rounded border', active ? 'border-brand' : 'border-line-soft')} />
+                <RailPreview slide={s} shell={shell} active={active} />
                 <span className="mt-1.5 flex items-start gap-1.5 text-xs">
                   <span className={cn('shrink-0 font-semibold leading-snug', active ? 'text-brand' : 'text-ink-muted')}>{s.n}</span>
                   <span className="min-w-0 break-words leading-snug text-ink">{s.title || `Slide ${s.n}`}</span>

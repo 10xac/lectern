@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS files (
   mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, version INTEGER NOT NULL,
   status TEXT NOT NULL, meta TEXT NOT NULL, text TEXT NOT NULL);
 """
-EXTRA_TYPES = {".md": "text/markdown", ".csv": "text/csv", ".pptx": "application/vnd.openxmlformats-"
+EXTRA_TYPES = {".md": "text/markdown", ".markdown": "text/markdown", ".csv": "text/csv",
+               ".tsv": "text/tab-separated-values", ".pptx": "application/vnd.openxmlformats-"
                "officedocument.presentationml.presentation", ".json": "application/json"}  # fmt: skip
 
 

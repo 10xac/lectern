@@ -21,6 +21,11 @@ def probes_for(ctx: Context, spec: AgentSpec, env: Mapping[str, str]) -> Probes:
     docs += [c.text for c in ctx.rows.store.chunks(deck.id or 0)]
     if ctx.dna is not None:
         docs += [f"{i.title}\n{i.body}" for i in ctx.dna.list(deck.id or 0, slide=ctx.slide)]
+    if ctx.ledger is not None:
+        docs += [
+            f"{e.title}\n{e.summary}\n" + " ".join(f"{r.cut_info} {r.cut_basis}" for r in e.refs)
+            for e in ctx.ledger.list_events(deck.id or 0, slide=ctx.slide)
+        ]
     memory = [j.question for j in ctx.rows.answered(deck.id or 0)]
     return probe(ctx.question, docs, memory, spec, ctx.provider.name, env)
 

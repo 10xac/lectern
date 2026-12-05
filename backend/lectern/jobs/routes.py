@@ -70,9 +70,9 @@ def add_job_routes(app: FastAPI, jobs: JobManager, load: Callable[[int, int | No
         return PlainTextResponse("".join(f"{line}\n" for line in lines), media_type="application/jsonl")
 
     @app.post("/jobs/{job_id}/feedback")
-    def feedback(job_id: str, body: Feedback) -> Job:
+    def feedback(job_id: str, body: Feedback, request: Request) -> Job:
         get(job_id)
-        jobs.rows.set_feedback(job_id, 1 if body.vote == "up" else -1)
+        jobs.record_feedback(job_id, body.vote, getattr(request.state, "viewer", ""))
         return get(job_id)
 
     @app.get("/jobs/{job_id}")

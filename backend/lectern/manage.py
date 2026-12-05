@@ -22,11 +22,11 @@ from lectern.files import FileError, Files
 from lectern.folders import rebuild
 from lectern.graph.nodes.ingest import label
 from lectern.ingest.html_artifact import parse as parse_html
-from lectern.models import Deck, IngestError, Slide
+from lectern.models import Deck, IngestError, Slide, UnitKind
 from lectern.store import Store
 
 MAX_SLIDES = 200
-FIELDS = ("title", "body", "notes", "html")
+FIELDS = ("kind", "title", "body", "notes", "html", "spec")
 
 
 def plain_html(title: str, body: str) -> str:
@@ -78,6 +78,17 @@ class Manager:
         if deck.folder is not None:
             self._update_file(deck, slide, patch)
             return
+        if patch.get("html") is None and "body" not in patch:
+            self._save(deck, [slide.model_copy(update=patch) if s.n == n else s for s in deck.slides])
+            return
+        if patch.get("html") is None and slide.kind in ("markdown", "doc") and "body" in patch:
+            from lectern.ingest.markdown_doc import build_markdown_unit
+
+            md = f"# {patch.get('title') or slide.title}\n\n{patch['body']}"
+            built = build_markdown_unit(n, md, kind=slide.kind)
+            patch = {"spec": built.spec} | patch
+            self._save(deck, [slide.model_copy(update=patch) if s.n == n else s for s in deck.slides])
+            return
         if patch.get("html") is None:
             self._save(deck, [slide.model_copy(update=patch) if s.n == n else s for s in deck.slides])
             return
@@ -118,12 +129,21 @@ class Manager:
             self._insert_file(deck, at, title, body, fields, like)
             return at
         base = deck.file_id or f"deck-{deck.id}"
+        raw_kind = fields.get("kind")
+        kind: UnitKind = raw_kind if raw_kind in ("slide", "markdown", "doc", "table", "graph") else "slide"
+        spec = fields.get("spec")
+        if kind in ("markdown", "doc") and spec is None and (title or body):
+            from lectern.ingest.markdown_doc import build_markdown_unit
+
+            spec = build_markdown_unit(0, f"# {title}\n\n{body}", kind=kind).spec
         new = Slide(
             n=0,
+            kind=kind,
             title=title,
             body=body,
             notes=fields.get("notes") or "",
             html=fields.get("html"),
+            spec=spec,
             persona=fields.get("persona"),
             agent=fields.get("agent"),
             ref=f"{base}#s{uuid.uuid4().hex[:8]}",

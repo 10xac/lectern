@@ -15,12 +15,14 @@ from typing import Any
 
 from lectern.files import Files, Mode, StoredFile
 from lectern.graph.nodes.ingest import label
+from lectern.ingest import graph_data, table_data
 from lectern.ingest.html_artifact import SLIDE_MARK
 from lectern.ingest.html_artifact import parse as parse_html
-from lectern.models import Deck, IngestError, Slide
+from lectern.ingest.markdown_doc import build_markdown_unit
+from lectern.models import Deck, IngestError, Slide, UnitKind
 from lectern.store import Store
 
-SLIDE_META = ("title", "notes", "order", "persona", "agent")
+SLIDE_META = ("title", "notes", "order", "persona", "agent", "kind")
 
 
 def folder_of(path: str) -> str:
@@ -31,8 +33,9 @@ def folder_of(path: str) -> str:
 
 
 def parse_slide(file: StoredFile, data: bytes) -> Slide:
-    """One slide from one file, with its metadata on top."""
-    if file.mime == "text/html":
+    """One unit (slide, markdown, doc, table or graph) from one file, with its metadata on top."""
+    lower = file.path.lower()
+    if file.mime == "text/html" or lower.endswith((".html", ".htm")):
         try:
             parsed = parse_html(data, file.path)
         except IngestError:
@@ -40,14 +43,28 @@ def parse_slide(file: StoredFile, data: bytes) -> Slide:
         slide = parsed.slides[0]
         if parsed.shell and slide.html is not None:  # the file's own head (styles, fonts) comes along
             slide = slide.model_copy(update={"html": parsed.shell.replace(SLIDE_MARK, slide.html)})
+    elif lower.endswith((".csv", ".tsv", ".table.json")):
+        slide = table_data.parse(data, file.path).slides[0]
+    elif lower.endswith(".graph.json") or file.mime == "application/json":
+        slide = graph_data.parse(data, file.path).slides[0]
     else:
-        lines = data.decode("utf-8", errors="replace").strip().splitlines()
+        kind: UnitKind = "doc" if lower.endswith(".txt") else "markdown"
+        raw = data.decode("utf-8", errors="replace").strip()
+        lines = raw.splitlines()
         head = lines[0].lstrip("# ").strip() if lines else ""
-        slide = Slide(n=0, title=head, body="\n".join(lines[1:]).strip())
+        built = build_markdown_unit(0, raw, fallback_title=head, kind=kind)
+        slide = Slide(
+            n=0,
+            kind=kind,
+            title=head,
+            body="\n".join(lines[1:]).strip(),
+            spec=built.spec,
+        )
     meta = file.meta
     return slide.model_copy(
         update={
             "file_id": file.id,
+            "kind": meta.get("kind") or slide.kind,
             "title": meta.get("title") or slide.title,
             "notes": meta.get("notes") or slide.notes,
             "persona": meta.get("persona") or slide.persona,

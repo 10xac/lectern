@@ -1,4 +1,4 @@
-import { Link2, MousePointerClick, Paperclip, X } from 'lucide-react';
+import { Link2, MousePointerClick, Paperclip, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, type ComponentKind, type InfluenceIn, type Ref, type StoredFile } from '../api';
 import { Button } from '../components/ui/Button';
@@ -82,11 +82,13 @@ export function TargetField({ form, set, elements, onPick }: { form: Form; set: 
 
 export function RefsField({ deckId, refs, set }: { deckId: number; refs: Ref[]; set: SetForm }) {
   const [url, setUrl] = useState('');
+  const [ledgerId, setLedgerId] = useState('');
   const [files, setFiles] = useState<StoredFile[]>([]);
   useEffect(() => {
     void api.deckFiles(deckId).then((all) => setFiles(all.filter((f) => f.role === 'reference')), () => setFiles([]));
   }, [deckId]);
-  const label = (r: Ref) => r.label ?? r.url ?? files.find((f) => f.id === r.file_id)?.path.split('/').pop() ?? r.file_id;
+  const label = (r: Ref) =>
+    r.label ?? r.url ?? (r.type === 'ledger' ? `ledger:${r.event_id}` : files.find((f) => f.id === r.file_id)?.path.split('/').pop() ?? r.file_id);
   const attach = async (file: File | undefined) => {
     if (!file) return;
     const stored = await api.uploadReference(deckId, file);
@@ -100,7 +102,7 @@ export function RefsField({ deckId, refs, set }: { deckId: number; refs: Ref[]; 
         <ul className="mb-2 space-y-1">
           {refs.map((r, i) => (
             <li key={i} className="flex items-center gap-2 rounded bg-surface-sunken px-2 py-1 text-sm">
-              {r.type === 'url' ? <Link2 className="h-3.5 w-3.5 text-ink-muted" aria-hidden /> : <Paperclip className="h-3.5 w-3.5 text-ink-muted" aria-hidden />}
+              {r.type === 'url' ? <Link2 className="h-3.5 w-3.5 text-ink-muted" aria-hidden /> : r.type === 'ledger' ? <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : <Paperclip className="h-3.5 w-3.5 text-ink-muted" aria-hidden />}
               <span className="min-w-0 flex-1 truncate">{label(r)}</span>
               <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Remove reference" onClick={() => set({ refs: refs.filter((_, j) => j !== i) })}><X className="h-3.5 w-3.5" aria-hidden /></Button>
             </li>
@@ -110,6 +112,10 @@ export function RefsField({ deckId, refs, set }: { deckId: number; refs: Ref[]; 
       <div className="flex gap-2">
         <Input aria-label="Reference URL" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
         <Button disabled={!url} onClick={() => { set({ refs: [...refs, { type: 'url', url }] }); setUrl(''); }}>Add link</Button>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <Input aria-label="Ledger event id" placeholder="Ledger event id (e.g. e_arch_1)" value={ledgerId} onChange={(e) => setLedgerId(e.target.value)} />
+        <Button disabled={!ledgerId.trim()} onClick={() => { set({ refs: [...refs, { type: 'ledger', event_id: ledgerId.trim() }] }); setLedgerId(''); }}>Link ledger</Button>
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <label className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-line text-sm text-ink-soft hover:border-brand hover:text-brand has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand/60">

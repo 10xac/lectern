@@ -4,7 +4,7 @@ import type { Citation, Deck } from '../api';
 import { useDna } from '../hooks/useDna';
 import { keyIsTaken } from '../lib/keys';
 
-export type PanelTab = 'ask' | 'deck' | 'dna';
+export type PanelTab = 'ask' | 'deck' | 'dna' | 'ledger';
 
 /** The current slide, kept in `?slide=` so a link (or a reload) opens the same slide. */
 export function useCurrentSlide(count: number) {
@@ -30,6 +30,7 @@ export function useDeckView(deck: Deck) {
   const [tab, setTab] = useState<PanelTab>('ask');
   const [traceId, setTraceId] = useState<number | null>(null);
   const [highlight, setHighlight] = useState<number | null>(null);
+  const [highlightLedger, setHighlightLedger] = useState<string | null>(null);
   const dna = useDna(deck.id);
 
   useEffect(() => {
@@ -57,6 +58,10 @@ export function useDeckView(deck: Deck) {
     setHighlight(c.attachment);
     if (c.influence) void dna.open(c.influence);
     if (c.file) setTab('dna');
+    if (c.ledger) {
+      setHighlightLedger(c.ledger);
+      setTab('ledger');
+    }
   };
-  return { current, go, selected, setSelected, toggle, tab, setTab, traceId, setTraceId, highlight, jump, dna };
+  return { current, go, selected, setSelected, toggle, tab, setTab, traceId, setTraceId, highlight, highlightLedger, jump, dna };
 }

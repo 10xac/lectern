@@ -16,9 +16,13 @@ from typing import Any
 from pydantic import ValidationError
 
 from lectern.dna import InfluenceIn
-from lectern.models import Deck, IngestError, Slide
+from lectern.ingest.graph_data import build_graph_unit
+from lectern.ingest.markdown_doc import build_markdown_unit
+from lectern.ingest.table_data import build_table_unit
+from lectern.models import Deck, IngestError, Slide, UnitKind
 
-SCHEMA_VERSION = "nabla-dossier/1.0"
+SCHEMA_VERSIONS = frozenset({"nabla-dossier/1.0", "nabla-dossier/1.1"})
+UNIT_KINDS: frozenset[str] = frozenset({"slide", "markdown", "doc", "table", "graph"})
 PALETTE: dict[str, tuple[str, str, str]] = {
     "RED": ("#dc2626", "#fef2f2", "#fecaca"),
     "AMBER": ("#d97706", "#fffbeb", "#fde68a"),
@@ -49,8 +53,8 @@ def _load_doc(data: bytes, name: str) -> dict[str, Any]:
         raise IngestError(f"{name}: not valid JSON") from exc
     if not isinstance(doc, dict):
         raise IngestError(f"{name}: dossier must be a JSON object")
-    if doc.get("schema_version") != SCHEMA_VERSION:
-        raise IngestError(f"{name}: unsupported schema_version (expected {SCHEMA_VERSION!r})")
+    if doc.get("schema_version") not in SCHEMA_VERSIONS:
+        raise IngestError(f"{name}: unsupported schema_version (expected 'nabla-dossier/1.0' or '1.1')")
     return doc
 
 
@@ -179,22 +183,73 @@ def _render_card_html(n: int, unit: dict[str, Any], twin: dict[str, Any], lineag
     )
 
 
+def _unit_kind(unit: dict[str, Any]) -> UnitKind:
+    raw = str(unit.get("kind") or "slide").strip().lower()
+    if raw not in UNIT_KINDS:
+        raise IngestError(f"unsupported unit kind {raw!r}")
+    return raw  # type: ignore[return-value]
+
+
+def _enrich_spec(
+    n: int, kind: UnitKind, title: str, unit: dict[str, Any], body: str
+) -> tuple[dict[str, Any] | None, str]:
+    spec_in = unit.get("spec")
+    raw_spec: dict[str, Any] = spec_in if isinstance(spec_in, dict) else {}
+    if kind in ("markdown", "doc"):
+        md = str(raw_spec.get("markdown") or unit.get("body_markdown") or unit.get("code_or_excerpt") or body)
+        built = build_markdown_unit(n, md or f"# {title}", fallback_title=title, kind=kind)
+        merged = (built.spec or {}) | {k: v for k, v in raw_spec.items() if k not in ("blocks", "elements")}
+        return merged, f"{body}\n{built.body}".strip() if body else built.body
+    if kind == "table":
+        cols = (
+            [str(c) for c in raw_spec.get("columns", [])] if isinstance(raw_spec.get("columns"), list) else []
+        )
+        raw_rows = raw_spec.get("rows", []) if isinstance(raw_spec.get("rows"), list) else []
+        rows = [
+            [str(r.get(c, "")) for c in cols] if isinstance(r, dict) else [str(v) for v in r]
+            for r in raw_rows
+            if isinstance(r, list | dict)
+        ]
+        built = build_table_unit(n, title, cols or ["Value"], rows)
+        return built.spec, f"{body}\n{built.body}".strip() if body else built.body
+    if kind == "graph":
+        built = build_graph_unit(n, raw_spec, fallback_title=title)
+        return built.spec, f"{body}\n{built.body}".strip() if body else built.body
+    return (raw_spec or None), body
+
+
 def _to_slide(n: int, unit: dict[str, Any], twin: dict[str, Any], stream: str, digest: str) -> Slide:
     lineage = unit["nabla_lineage"] if isinstance(unit.get("nabla_lineage"), dict) else {}
     _, tag = _readiness_tag(unit)
+    kind = _unit_kind(unit)
     raw_title = str(unit.get("title") or unit.get("unit_id") or f"Unit {n}").strip()
+    base_body = _body_lines(unit, lineage)
+    spec, full_body = _enrich_spec(n, kind, raw_title, unit, base_body)
     return Slide(
         n=n,
+        kind=kind,
         title=f"[{tag}] {raw_title}",
-        body=_body_lines(unit, lineage),
+        body=full_body,
         notes=_notes_text(unit, lineage, stream, digest),
         html=_render_card_html(n, unit, twin, lineage),
+        spec=spec,
         agent=_build_persona(unit, twin),
     )
 
 
+def _deck_meta(doc: dict[str, Any]) -> dict[str, Any] | None:
+    meta: dict[str, Any] = {}
+    for key in ("dossier_id", "artifact_kind", "nabla_stream", "state_digest", "sync_url"):
+        if val := str(doc.get(key) or "").strip():
+            meta[key] = val
+    for key in ("twin_projection", "affine_projection"):
+        if isinstance(doc.get(key), dict) and doc[key]:
+            meta[key] = doc[key]
+    return meta or None
+
+
 def parse(data: bytes, name: str = "deck.nabla.json") -> Deck:
-    """Parse a ``nabla-dossier/1.0`` JSON bundle into a ``Deck``."""
+    """Parse a ``nabla-dossier/1.0`` or ``1.1`` JSON bundle into a ``Deck``."""
     doc = _load_doc(data, name)
     raw_units = doc.get("units")
     if not isinstance(raw_units, list) or not raw_units:
@@ -209,7 +264,7 @@ def parse(data: bytes, name: str = "deck.nabla.json") -> Deck:
     stream, digest = str(doc.get("nabla_stream") or "").strip(), str(doc.get("state_digest") or "").strip()
     title = str(doc.get("title") or PurePath(name).stem).strip() or PurePath(name).stem
     slides = [_to_slide(i, u, twin, stream, digest) for i, (_, u) in enumerate(ordered, start=1)]
-    return Deck(title=title, source="dossier", slides=slides)
+    return Deck(title=title, source="dossier", meta=_deck_meta(doc), slides=slides)
 
 
 def dossier_influences(data: bytes, name: str = "deck.nabla.json") -> list[InfluenceIn]:
@@ -227,3 +282,15 @@ def dossier_influences(data: bytes, name: str = "deck.nabla.json") -> list[Influ
         except ValidationError as exc:
             raise IngestError(f"{name}: invalid influence at index {idx}: {exc}") from exc
     return items
+
+
+def dossier_ledger(data: bytes, name: str = "deck.nabla.json") -> list[dict[str, Any]]:
+    """Extract optional top-level ``ledger`` events from a ``nabla-dossier`` bundle."""
+    doc = _load_doc(data, name)
+    raw = doc.get("ledger")
+    if raw is None:
+        return []
+    events = raw.get("events") if isinstance(raw, dict) else raw
+    if not isinstance(events, list) or not all(isinstance(e, dict) for e in events):
+        raise IngestError(f"{name}: 'ledger' must be an event list or an object with 'events'")
+    return events

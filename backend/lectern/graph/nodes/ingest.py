@@ -40,10 +40,12 @@ def normalise(state: GraphState, ports: Ports) -> NodeResult:
     slides = [
         Slide(
             n=i,
+            kind=s.kind,
             title=s.title.strip(),
             body=s.body.strip(),
             notes=s.notes.strip(),
             html=s.html,
+            spec=s.spec,
             persona=s.persona,
             agent=s.agent,
         )

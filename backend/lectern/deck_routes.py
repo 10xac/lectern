@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from lectern.files import FileError
 from lectern.hub import Hub
+from lectern.models import UnitKind
 
 MEDIA_NAME = re.compile(r"^[0-9a-f]{24}\.[a-z0-9]{1,5}$")
 
@@ -31,10 +32,12 @@ class DeckEdit(BaseModel):
 
 
 class SlideFields(BaseModel):
+    kind: UnitKind | None = None
     title: str | None = Field(default=None, max_length=300)
-    body: str | None = Field(default=None, max_length=20_000)
+    body: str | None = Field(default=None, max_length=50_000)
     notes: str | None = Field(default=None, max_length=20_000)
     html: str | None = Field(default=None, max_length=2_000_000)
+    spec: dict[str, Any] | None = None
 
 
 class NewSlide(SlideFields):

@@ -28,6 +28,7 @@ from lectern.jobs.research import Context, Found, OutOfCalls, ToolCalls, skipped
 from lectern.jobs.rows import JobRows
 from lectern.jobs.steps import about, probes_for
 from lectern.jobs.triage import Triage, triage
+from lectern.ledger import Ledger, VerdictIn
 from lectern.models import TERMINAL, Answer, Deck, Job, JobEvent, JobStatus, SourceName, SourceReport, Turn
 from lectern.providers.base import Provider
 from lectern.store import Store
@@ -61,8 +62,9 @@ class JobManager:
         clock: Callable[[], float] = time.perf_counter,
         http: Http | None = None,
         dna: DNA | None = None,
+        ledger: Ledger | None = None,
     ) -> None:
-        self.dna = dna
+        self.dna, self.ledger = dna, ledger
         self.budget = DailyBudget(int(os.environ.get("LECTERN_MAX_ASKS_PER_DAY", "200")))
         self.store, self.provider, self.providers, self.clock = store, provider, providers, clock
         self.http: Http = http or HttpxPort()
@@ -99,6 +101,21 @@ class JobManager:
         if task is not None:
             await asyncio.wait({task})
         return self.rows.get(job_id)
+
+    def record_feedback(self, job_id: str, vote: str, viewer: str = "") -> None:
+        self.rows.set_feedback(job_id, 1 if vote == "up" else -1)
+        job = self.rows.get(job_id)
+        if self.ledger is not None and job is not None:
+            self.ledger.record_verdict(
+                job.deck_id,
+                VerdictIn(
+                    status="accepted" if vote == "up" else "rejected",
+                    title=f"Answer feedback ({vote}): {job.question[:120]}",
+                    rationale=job.answer.answer[:500] if job.answer else "",
+                    slide=job.slide,
+                    author=viewer or job.viewer or "viewer",
+                ),
+            )
 
     def cancel(self, job_id: str) -> bool:
         task = self.tasks.get(job_id)
@@ -177,7 +194,9 @@ class JobManager:
         """triage → research → fuse → decide → (answer graph | ask | abstain)."""
         spec, env = agent.spec, dict(os.environ)
         provider = self.providers(spec.model) if self.providers else self.provider
-        ctx = Context(deck, job.slide, job.question, provider, self.rows, self.http, env, self.dna)
+        ctx = Context(
+            deck, job.slide, job.question, provider, self.rows, self.http, env, self.dna, self.ledger
+        )
         self.status(job.id, "triaging")
         probes = probes_for(ctx, spec, env)
         tri = await asyncio.to_thread(triage, job.question, probes, spec, env, self.http, about(ctx))
