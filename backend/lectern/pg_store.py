@@ -83,6 +83,8 @@ def _replace_qmarks(sql: str) -> str:
                 i += 2
                 continue
             in_quote = not in_quote
+        elif ch == "%":
+            out.append("%%")
         elif ch == "?" and not in_quote:
             out.append("%s")
         else:
@@ -134,7 +136,10 @@ class PgTx:
     def execute(self, sql: str, params: Sequence[Any] = ()) -> PgCursor:
         pg_sql, pg_params, wants_id = translate_query(sql, params)
         with self._conn.cursor() as cur:
-            cur.execute(pg_sql, pg_params)
+            if pg_params:
+                cur.execute(pg_sql, pg_params)
+            else:
+                cur.execute(pg_sql)
             rc = cur.rowcount if cur.rowcount >= 0 else 0
             if cur.description is None:
                 return PgCursor([], rowcount=rc)
