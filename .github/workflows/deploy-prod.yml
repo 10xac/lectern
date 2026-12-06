@@ -3,6 +3,12 @@
 name: deploy-prod
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag created by release-please (e.g. v0.6.0)"
+        required: true
+        type: string
   release:
     types: [published]
   workflow_dispatch:

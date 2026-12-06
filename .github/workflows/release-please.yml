@@ -1,5 +1,5 @@
-# Automated SemVer release PRs and GitHub releases via Conventional Commits.
-# Merging the release PR creates tag vX.Y.Z + GitHub Release, which triggers deploy-prod.yml.
+# release-please — conventional commits → SemVer → Release PR → tag + GitHub Release → deploy-prod.
+# Calls deploy-prod.yml via workflow_call because GITHUB_TOKEN releases do not fire on:release events.
 name: release-please
 
 on:
@@ -18,9 +18,25 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
     steps:
-      - uses: googleapis/release-please-action@16a9c90856f4270fd5ab7eb6df0bf24f0e812c4d # v4.4.0
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        id: rp
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          target-branch: main
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  deploy-prod:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy-prod.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit
