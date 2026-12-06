@@ -16,6 +16,9 @@ from typing import Any
 from lectern.models import Deck, IngestError, Slide, UnitKind
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+STANDALONE_MEDIA_RE = re.compile(r"^(@\[video\]|!\[([^\]]*)\])\(([^)\s]+)(?:\s+\"([^\"]+)\")?\)\s*$", re.I)
+VIDEO_URL_RE = re.compile(r"(\.(mp4|webm|mov|m4v)(\?|$)|youtube\.com|youtu\.be|vimeo\.com|loom\.com)", re.I)
+AUDIO_URL_RE = re.compile(r"\.(mp3|wav|ogg|m4a)(\?|$)", re.I)
 
 
 def _read_fence(lines: list[str], i: int) -> tuple[str, str, int]:
@@ -68,7 +71,7 @@ def _parse_blocks(markdown: str) -> tuple[list[dict[str, Any]], list[dict[str, s
     blocks: list[dict[str, Any]] = []
     elements: list[dict[str, str]] = []
     plain: list[str] = []
-    counts = {"sec": 0, "eq": 0, "tbl": 0, "code": 0, "quote": 0, "p": 0}
+    counts = {"sec": 0, "eq": 0, "tbl": 0, "code": 0, "quote": 0, "fig": 0, "vid": 0, "p": 0}
     i = 0
 
     def next_id(prefix: str, tag: str, label: str) -> str:
@@ -91,6 +94,22 @@ def _parse_blocks(markdown: str) -> tuple[list[dict[str, Any]], list[dict[str, s
             eid = next_id("eq", "math", expr.splitlines()[0][:80] if expr else "equation")
             blocks.append({"type": "math", "id": eid, "latex": expr})
             plain.append(expr)
+        elif mm := STANDALONE_MEDIA_RE.match(stripped):
+            is_vid_tag = mm.group(1).lower().startswith("@[video")
+            caption = (mm.group(4) or mm.group(2) or "").strip()
+            src = mm.group(3).strip()
+            if is_vid_tag or VIDEO_URL_RE.search(src):
+                eid = next_id("vid", "video", caption or src[:80])
+                blocks.append({"type": "video", "id": eid, "src": src, "caption": caption})
+            elif AUDIO_URL_RE.search(src):
+                eid = next_id("vid", "audio", caption or src[:80])
+                blocks.append({"type": "audio", "id": eid, "src": src, "caption": caption})
+            else:
+                eid = next_id("fig", "figure", caption or src[:80])
+                blocks.append({"type": "image", "id": eid, "src": src, "caption": caption})
+            if caption:
+                plain.append(caption)
+            i += 1
         elif m := HEADING_RE.match(raw):
             level, text = len(m.group(1)), m.group(2).strip()
             blocks.append(
@@ -122,6 +141,7 @@ def _parse_blocks(markdown: str) -> tuple[list[dict[str, Any]], list[dict[str, s
                 if (
                     not cur
                     or cur.startswith(("```", "$$", ">", "#"))
+                    or STANDALONE_MEDIA_RE.match(cur)
                     or (cur.startswith("|") and i + 1 < len(lines) and "|" in lines[i + 1])
                 ):
                     break

@@ -33,7 +33,9 @@ def test_parse_fixture_dossier(fixture_bytes: Callable[[str], bytes]) -> None:
     assert [s.n for s in deck.slides] == [1, 2]
 
     first, second = deck.slides
-    assert first.title == "[RED · Scrutiny 0.84] Non-Atomic Check-Then-Insert in IdempotencyStore"
+    assert first.title == "Non-Atomic Check-Then-Insert in IdempotencyStore"
+    assert first.spec is not None and first.spec["geodesic"]["readiness"] == "RED"
+    assert first.spec["geodesic"]["scrutiny_score"] == 0.84
     assert "Readiness: RED (scrutiny 0.84, gap 0.78, risk 0.82)" in first.body
     assert "Concept: Idempotency Keys (dist.idempotency_key) — mastery 0.20 [frontier]" in first.body
     assert "Analogy bridge: Think of an idempotency key" in first.body
@@ -49,7 +51,8 @@ def test_parse_fixture_dossier(fixture_bytes: Callable[[str], bytes]) -> None:
     assert "RED · Scrutiny 0.84" in first.html
     assert 'data-lectern-id="h1-1"' in first.html
 
-    assert second.title == "[GREEN · Scrutiny 0.14] Kafka Consumer Group Configuration"
+    assert second.title == "Kafka Consumer Group Configuration"
+    assert second.spec is not None and second.spec["geodesic"]["readiness"] == "GREEN"
     assert "collapsed" in second.body
     assert "Summary: Standard manual offset commit configuration." in second.body
     assert "Collapsed excerpt:" in second.notes

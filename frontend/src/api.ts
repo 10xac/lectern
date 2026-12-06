@@ -1,9 +1,10 @@
 // The backend's HTTP API, typed: the app's single client. In dev, Vite proxies /api to the server;
 // in production the same server serves the app and maps /api/* itself.
 import type {
-  AccessToken, Attachment, ConsentView, Connection, Deck, DeckSummary, DnaGraph, Influence, InfluenceIn,
-  Job, JobEvent, LedgerEvent, LedgerView, Me, ModelSettings, OAuthClient, Reconciled, Sharing, Slide, SlideChange,
-  StoredFile, ThreadMessage, Trace, User, VerdictIn, Visibility,
+  AccessToken, Attachment, BulkDeckAction, CatalogItem, CatalogQuery, CatalogResponse, ConsentView,
+  Connection, Deck, DeckHistoryView, DeckSummary, DnaGraph, Influence, InfluenceIn, Job, JobEvent,
+  LedgerEvent, LedgerView, LifecycleState, Me, ModelSettings, OAuthClient, Reconciled, Sharing, Slide,
+  SlideChange, StoredFile, ThreadMessage, Trace, UnitSearchResponse, User, VerdictIn, Visibility,
 } from './types';
 
 export type * from './types';
@@ -68,6 +69,31 @@ const deckPath = (deckId: number, slide?: number | null) =>
 
 export const api = {
   listDecks: () => call<DeckSummary[]>('/decks'),
+  catalog: (params: CatalogQuery = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '' && v !== false) qs.set(k, String(v));
+    }
+    const q = qs.toString();
+    return call<CatalogResponse>(`/decks/catalog${q ? `?${q}` : ''}`);
+  },
+  searchUnits: (params: { q?: string; format?: string; category?: string; readiness?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    }
+    return call<UnitSearchResponse>(`/decks/units/search?${qs.toString()}`);
+  },
+  bulkDecks: (body: { deck_ids: number[]; action: BulkDeckAction; category?: string; topics?: string[]; folder?: string }) =>
+    send<{ action: string; affected: number }>('POST', '/decks/bulk', body),
+  patchDeckCatalog: (deckId: number, body: { category?: string; topics?: string[]; summary?: string; pinned?: boolean; lifecycle?: LifecycleState; folder?: string }) =>
+    send<CatalogItem>('PATCH', `/decks/${deckId}/catalog`, body),
+  reanalyzeDeck: (deckId: number) => send<CatalogItem>('POST', `/decks/${deckId}/reanalyze`),
+  recordTelemetry: (deckId: number, body: { kind?: 'view' | 'study'; seconds?: number }) =>
+    send<CatalogItem>('POST', `/decks/${deckId}/telemetry`, body),
+  deckHistory: (deckId: number) => call<DeckHistoryView>(`/decks/${deckId}/history`),
+  restoreRevision: (deckId: number, revId: number) =>
+    send<Slide>('POST', `/decks/${deckId}/revisions/${revId}/restore`),
   getDeck: (id: number) => call<Deck>(`/decks/${id}`),
   uploadDeck: (file: File) => upload<Deck>('/decks', file),
   uploadAttachment: (deckId: number, file: File) => upload<Attachment>(`/decks/${deckId}/attachments`, file),

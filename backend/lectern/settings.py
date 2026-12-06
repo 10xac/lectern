@@ -92,7 +92,11 @@ class Settings:
             else:
                 stored = self.box.encrypt(value.encode()).decode() if secret and self.box else value.strip()
                 db.execute(
-                    "INSERT OR REPLACE INTO settings VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO settings (name, value, secret, updated_at, updated_by)"
+                    " VALUES (?, ?, ?, ?, ?)"
+                    " ON CONFLICT (name) DO UPDATE SET value = excluded.value,"
+                    " secret = excluded.secret, updated_at = excluded.updated_at,"
+                    " updated_by = excluded.updated_by",
                     (name, stored, int(secret), time.time(), by),
                 )
         self.apply()

@@ -71,6 +71,9 @@ CASCADE = [
     ("job_events", "job_id IN (SELECT id FROM jobs WHERE deck_id = ?)"),
     ("jobs", "deck_id = ?"),
     ("slide_messages", "deck_id = ?"),
+    ("slide_revisions", "deck_id = ?"),
+    ("unit_index", "deck_id = ?"),
+    ("deck_catalog", "deck_id = ?"),
     ("files", "deck_id = ?"),
     ("decks", "id = ?"),
 ]
@@ -85,7 +88,10 @@ def loads(value: str | None) -> Any:
 
 
 class Store:
-    """The only place that speaks SQL."""
+    """The only place that speaks SQL (SQLite by default; ``PgStore`` for PostgreSQL + pgvector)."""
+
+    is_postgres: bool = False
+    has_pgvector: bool = False
 
     def __init__(self, path: str | Path = ":memory:") -> None:
         self._db = sqlite3.connect(str(path), check_same_thread=False)

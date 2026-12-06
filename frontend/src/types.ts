@@ -1,7 +1,16 @@
 // The shapes of lectern's HTTP API (re-exported by api.ts).
 
-export type UnitKind = 'slide' | 'markdown' | 'doc' | 'table' | 'graph';
-export type SourceKind = 'html' | 'pptx' | 'gslides' | 'folder' | 'dossier' | 'markdown' | 'table' | 'graph';
+export type UnitKind = 'slide' | 'markdown' | 'doc' | 'table' | 'graph' | 'media';
+export type SourceKind = 'html' | 'pptx' | 'gslides' | 'folder' | 'dossier' | 'markdown' | 'table' | 'graph' | 'media';
+export type ReadinessColor = 'RED' | 'AMBER' | 'BLUE' | 'GREEN';
+
+export interface GeodesicMeta {
+  readiness: ReadinessColor;
+  scrutiny_score?: number;
+  epistemic_gap?: number;
+  nabla_risk?: number;
+  collapsed?: boolean;
+}
 
 export interface UnitElement {
   id: string;
@@ -347,4 +356,112 @@ export interface VerdictIn {
   target_event_id?: string | null;
   altitude?: string | null;
   author?: string;
+}
+
+export type LifecycleState = 'active' | 'archived' | 'trashed';
+
+export interface CatalogItem {
+  id: number;
+  title: string;
+  source: SourceKind;
+  folder?: string | null;
+  visibility: Visibility;
+  category: string;
+  topics: string[];
+  summary: string;
+  pinned: boolean;
+  lifecycle: LifecycleState;
+  formats: string[];
+  readiness: Partial<Record<ReadinessColor, number>>;
+  mastery_pct: number;
+  slide_count: number;
+  view_count: number;
+  study_seconds: number;
+  edit_count: number;
+  created_at: number;
+  updated_at: number;
+  last_viewed_at: number | null;
+  reanalyzed_at: number | null;
+}
+
+export interface CatalogFacets {
+  categories: [string, number][];
+  formats: [string, number][];
+  topics: [string, number][];
+  sources: [string, number][];
+  readiness: Record<ReadinessColor, number>;
+  lifecycle: { active: number; archived: number; trashed: number; pinned: number };
+}
+
+export interface CatalogResponse {
+  items: CatalogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  facets: CatalogFacets;
+}
+
+export interface CatalogQuery {
+  q?: string;
+  category?: string;
+  topic?: string;
+  format?: string;
+  source?: string;
+  readiness?: string;
+  lifecycle?: LifecycleState | 'all';
+  pinned?: boolean;
+  sort?: 'recent' | 'updated' | 'created' | 'views' | 'edits' | 'mastery' | 'title';
+  page?: number;
+  page_size?: number;
+}
+
+export interface UnitSearchHit {
+  deck_id: number;
+  deck_title: string;
+  category: string;
+  slide_n: number;
+  kind: UnitKind;
+  title: string;
+  snippet: string;
+  formats: string[];
+  readiness?: ReadinessColor | null;
+  scrutiny_score?: number | null;
+  score: number;
+}
+
+export interface UnitSearchResponse {
+  hits: UnitSearchHit[];
+  engine: string;
+}
+
+export type BulkDeckAction =
+  | 'archive'
+  | 'unarchive'
+  | 'trash'
+  | 'restore'
+  | 'prune_permanent'
+  | 'pin'
+  | 'unpin'
+  | 'set_category'
+  | 'add_topics'
+  | 'replace_topics'
+  | 'move_folder'
+  | 'reanalyze';
+
+export interface DeckRevision {
+  id: number;
+  deck_id: number;
+  slide_n: number;
+  action: string;
+  author: string;
+  summary: string;
+  kind: UnitKind;
+  title: string;
+  created_at: number;
+}
+
+export interface DeckHistoryView {
+  stats: CatalogItem | null;
+  revisions: DeckRevision[];
 }

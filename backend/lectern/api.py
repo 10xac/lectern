@@ -35,6 +35,8 @@ from lectern import guard, mcp_server, service
 from lectern.agents import resolve
 from lectern.auth_routes import add_auth_routes
 from lectern.blobs import BlobStore, MemoryBlobs, blobs_from_env, problem
+from lectern.catalog import CatalogService
+from lectern.catalog.routes import add_catalog_routes
 from lectern.deck_routes import add_deck_routes
 from lectern.dna import DNA
 from lectern.dna.routes import add_dna_routes
@@ -49,6 +51,7 @@ from lectern.ledger.routes import add_ledger_routes
 from lectern.models import Attachment, Deck, Trace
 from lectern.oauth import OAuth
 from lectern.oauth_routes import add_oauth_routes
+from lectern.pg_store import PgStore, store_from_env
 from lectern.providers.base import Provider, get_provider, provider_for
 from lectern.settings import Settings
 from lectern.sharing import Sharing, add_sharing_routes
@@ -108,19 +111,30 @@ def build_hub(
     is honoured, unless the caller passed a single ``provider`` (tests), which then answers for all.
     Blobs default to ``LECTERN_BLOBS``, or to memory when the caller passed its own store (tests).
     """
-    db = store or Store(os.environ.get("LECTERN_DB", "lectern.db"))
+    db = store or store_from_env("lectern.db")
     settings = Settings(db)  # applies what admins stored before any provider is built
     model = provider or get_provider()
     per_instance = providers or (None if provider else provider_for)
     files = Files(db, blobs or (MemoryBlobs() if store else blobs_from_env()))
     dna = DNA(db, files)
     ledger = Ledger(db)
+    catalog = CatalogService(db)
     jobs = JobManager(
         db, model, per_instance, clock=clock or time.perf_counter, http=http, dna=dna, ledger=ledger
     )
     users = Users(db)
     issuer = (os.environ.get("LECTERN_PUBLIC_URL") or "http://127.0.0.1:8000").rstrip("/")
-    return Hub(db, files, dna, jobs, users, settings, OAuth(db, users, issuer, f"{issuer}/mcp"), ledger)
+    return Hub(
+        db,
+        files,
+        dna,
+        jobs,
+        users,
+        settings,
+        OAuth(db, users, issuer, f"{issuer}/mcp"),
+        ledger,
+        catalog,
+    )
 
 
 def create_app(*args: Any, **kwargs: Any) -> FastAPI:
@@ -134,11 +148,18 @@ def create_app(*args: Any, **kwargs: Any) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         jobs.recover()  # jobs a previous process was running are failed: interrupted
+        if isinstance(db, PgStore):
+            sq_path = Path(os.environ.get("LECTERN_DB", ""))
+            if sq_path.is_file() and not db.list_decks():
+                from lectern.migrate_pg import migrate_sqlite_to_pg
+
+                migrate_sqlite_to_pg(sq_path, db)
+        hub.catalog.ensure_all_indexed()
         check_storage(app, hub)
         async with mcp.session_manager.run():
             yield
 
-    app = FastAPI(title="lectern", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="lectern", version="0.6.0", lifespan=lifespan)
     app.state.hub = hub
     guard.install(app, hub.users)
     add_auth_routes(app, hub.users, hub.settings, guard.auth_on(os.environ))
@@ -149,6 +170,7 @@ def create_app(*args: Any, **kwargs: Any) -> FastAPI:
     add_health(app)
 
     app.mount("/mcp", mcp_app)
+    add_catalog_routes(app, hub)
 
     @app.post("/decks", status_code=201)
     def upload_deck(file: UploadFile) -> DeckOut:
@@ -206,10 +228,16 @@ def check_storage(app: FastAPI, hub: Hub) -> None:
 def add_health(app: FastAPI) -> None:
     @app.get("/health")
     def health() -> dict[str, str]:
+        hub: Hub = app.state.hub
+        engine = (
+            "postgres+pgvector"
+            if (hub.store.is_postgres and hub.store.has_pgvector)
+            else ("postgres" if hub.store.is_postgres else "sqlite")
+        )
         storage = getattr(app.state, "storage", None)
         if storage:
-            return {"status": "degraded", "storage": storage, "version": app.version}
-        return {"status": "ok", "version": app.version}
+            return {"status": "degraded", "storage": storage, "db": engine, "version": app.version}
+        return {"status": "ok", "db": engine, "version": app.version}
 
 
 def add_agent_routes(app: FastAPI, hub: Hub) -> None:

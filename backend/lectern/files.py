@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS files (
 """
 EXTRA_TYPES = {".md": "text/markdown", ".markdown": "text/markdown", ".csv": "text/csv",
                ".tsv": "text/tab-separated-values", ".pptx": "application/vnd.openxmlformats-"
-               "officedocument.presentationml.presentation", ".json": "application/json"}  # fmt: skip
+               "officedocument.presentationml.presentation", ".json": "application/json",
+               ".webp": "image/webp", ".svg": "image/svg+xml", ".mp4": "video/mp4",
+               ".webm": "video/webm", ".mp3": "audio/mpeg", ".wav": "audio/wav"}  # fmt: skip
 
 
 class FileError(Exception):

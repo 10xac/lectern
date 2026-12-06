@@ -10,10 +10,11 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from lectern import folders, service
+from lectern.catalog import CatalogService
 from lectern.dna import DNA, Influence, InfluenceIn, InfluencePatch, Via
 from lectern.dna import graph as dna_graph
 from lectern.files import FileError, Files, Mode, Reconciled, StoredFile
-from lectern.ingest import nabla_dossier, pptx_html
+from lectern.ingest import media_unit, nabla_dossier, pptx_html
 from lectern.ingest.html_artifact import element_ids
 from lectern.jobs.manager import JobManager
 from lectern.ledger import Ledger, LedgerEvent, LedgerEventIn, VerdictIn
@@ -38,10 +39,12 @@ class Hub:
         settings: Settings,
         oauth: OAuth,
         ledger: Ledger | None = None,
+        catalog: CatalogService | None = None,
     ) -> None:
         self.store, self.files, self.dna, self.jobs = store, files, dna, jobs
         self.users, self.settings, self.oauth = users, settings, oauth
         self.ledger = ledger or Ledger(store)
+        self.catalog = catalog or CatalogService(store)
         self.manage = Manager(store, files)
 
     # decks and slides ---------------------------------------------------------------------------
@@ -93,8 +96,11 @@ class Hub:
             source = self.deck(deck_id).source
             if source == "pptx":
                 self._draw_pptx(deck_id, data)
+            elif source == "media":
+                self._store_media_unit(deck_id, name, data)
             elif source == "dossier":
                 self._import_dossier_dna(deck_id, data)
+            self.catalog.sync_deck(deck_id)
         except Exception:
             try:
                 self.manage.delete_deck(self.deck(deck_id))
@@ -114,6 +120,27 @@ class Hub:
             self.dna.add(deck_id, item, via="api")
         if events:
             self.ledger.add_batch(deck_id, events, origin="imported")
+
+    def _store_media_unit(self, deck_id: int, name: str, data: bytes) -> None:
+        """Persist standalone image/video/audio bytes under ``/media/<deck>/<hash>.<ext>``."""
+        blob_name = media_unit.media_blob_filename(name, data)
+        self.files.put(f"uploads/{deck_id}/media/{blob_name}", data, role="reference", deck_id=deck_id)
+        deck = self.deck(deck_id)
+        url = f"/media/{deck_id}/{blob_name}"
+        slides = [
+            s.model_copy(
+                update={
+                    "spec": (s.spec or {})
+                    | {
+                        "src": str((s.spec or {}).get("src") or "").replace(
+                            "__LECTERN_MEDIA__/" + blob_name, url
+                        )
+                    }
+                }
+            )
+            for s in deck.slides
+        ]
+        self.store.replace_slides(deck_id, slides, deck.outline)
 
     def _draw_pptx(self, deck_id: int, data: bytes) -> None:
         """Give a PowerPoint deck's slides their look (shapes, text, pictures as files)."""
@@ -136,6 +163,8 @@ class Hub:
         self, path: str, content: bytes, mode: Mode = "upsert", meta: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         deck, file = folders.put_slide(self.store, self.files, path, content, mode, meta)
+        assert deck.id is not None
+        self.catalog.sync_deck(deck.id, touch_updated=True)
         slide = next(s for s in deck.slides if s.file_id == file.id)
         return {"deck_id": deck.id, "slide": self.slide_info(deck, slide.n), "file": file.model_dump()}
 
@@ -146,6 +175,7 @@ class Hub:
         if not title.strip():
             raise FileError(422, "a deck needs a title")
         self.store.rename_deck(deck_id, title.strip()[:300])
+        self.catalog.sync_deck(deck_id, touch_updated=True)
         return self.get_deck(deck_id)
 
     def delete_deck(self, deck_id: int) -> None:
@@ -153,26 +183,39 @@ class Hub:
 
     def update_slide(self, deck_id: int, n: int, patch: dict[str, Any]) -> dict[str, Any]:
         """A slide's title, body, notes or html. A folder deck's slide changes its file."""
+        before = self.deck(deck_id, n).slide(n)
+        if before is not None:
+            self.catalog.record_revision(deck_id, before, "edit", summary=f"Before editing unit {n}")
         self.manage.update(self.deck(deck_id, n), n, patch)
+        self.catalog.sync_deck(deck_id, touch_updated=True)
         return self.slide_info(self.deck(deck_id), n)
 
     def insert_slide(self, deck_id: int, at: int | None, fields: dict[str, Any]) -> dict[str, Any]:
         n = self._restructure(deck_id, lambda deck: self.manage.insert(deck, at, fields))
+        created = self.deck(deck_id).slide(n)
+        if created is not None:
+            self.catalog.record_revision(deck_id, created, "create", summary=f"Inserted unit {n}")
+        self.catalog.sync_deck(deck_id, touch_updated=True)
         return self.slide_info(self.deck(deck_id), n)
 
     def duplicate_slide(self, deck_id: int, n: int) -> dict[str, Any]:
         like = self.deck(deck_id, n).slide(n)
         new = self._restructure(deck_id, lambda deck: self.manage.insert(deck, n + 1, {}, like))
+        self.catalog.sync_deck(deck_id, touch_updated=True)
         return self.slide_info(self.deck(deck_id), new)
 
     def move_slide(self, deck_id: int, n: int, to: int) -> dict[str, Any]:
         self.deck(deck_id, n)
         self._restructure(deck_id, lambda deck: self.manage.move(deck, n, to))
+        self.catalog.sync_deck(deck_id, touch_updated=True)
         return self.get_deck(deck_id)
 
     def delete_slide(self, deck_id: int, n: int) -> dict[str, Any]:
-        self.deck(deck_id, n)
+        old = self.deck(deck_id, n).slide(n)
+        if old is not None:
+            self.catalog.record_revision(deck_id, old, "delete", summary=f"Deleted unit {n}")
         self._restructure(deck_id, lambda deck: self.manage.delete(deck, n))
+        self.catalog.sync_deck(deck_id, touch_updated=True)
         return self.get_deck(deck_id)
 
     def _restructure(self, deck_id: int, change: Callable[[Deck], Any]) -> Any:
@@ -293,7 +336,9 @@ class Hub:
         return self.ledger.add_event(deck_id, item, origin="lectern")
 
     def record_ledger_verdict(self, deck_id: int, verdict: VerdictIn) -> LedgerEvent:
-        return self.ledger.record_verdict(deck_id, verdict)
+        ev = self.ledger.record_verdict(deck_id, verdict)
+        self.catalog.sync_deck(deck_id, touch_updated=True)
+        return ev
 
     def export_ledger(self, deck_id: int) -> str:
         self.deck(deck_id)

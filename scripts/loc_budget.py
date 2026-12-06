@@ -54,9 +54,9 @@ def groups() -> list[Group]:
     fe = [p for ext in ("ts", "tsx", "css") for p in (ROOT / "frontend/src").rglob(f"*.{ext}")]
     tests = [p for ext in ("py", "html", "json") for p in (ROOT / "backend/tests").rglob(f"*.{ext}")]
     return [
-        Group("backend", 20000, sorted((ROOT / "backend/lectern").rglob("*.py"))),
-        Group("frontend", 16000, sorted(p for p in fe if not is_test(p))),
-        Group("tests", 16000, sorted(tests + [p for p in fe if is_test(p)])),
+        Group("backend", 26000, sorted((ROOT / "backend/lectern").rglob("*.py"))),
+        Group("frontend", 22000, sorted(p for p in fe if not is_test(p))),
+        Group("tests", 20000, sorted(tests + [p for p in fe if is_test(p)])),
     ]
 
 

@@ -1,46 +1,48 @@
-import { FileCode2, FileText, Network, Table2 } from 'lucide-react';
+import { FileCode2, FileText, Image, Network, Table2 } from 'lucide-react';
 import { useState, type MouseEvent } from 'react';
 import type { Slide, UnitKind } from '../api';
 import { cn } from '../lib/cn';
+import { parseSlideGeodesic, READINESS_STYLE, ReadinessBadge } from './ReadinessBadge';
 import { SlideFrame } from './SlideFrame';
 import { SlideMenu } from './SlideMenu';
 import type { SlideActions } from './useSlideActions';
 
 function RailPreview({ slide, shell, active }: { slide: Slide; shell?: string | null; active: boolean }) {
   const kind: UnitKind = slide.kind ?? 'slide';
+  const { cleanTitle, geodesic } = parseSlideGeodesic(slide);
+  const stripe = geodesic ? READINESS_STYLE[geodesic.readiness].stripe : '';
   if (kind === 'slide') {
-    return <SlideFrame slide={slide} shell={shell} thumb className={cn('rounded border', active ? 'border-brand' : 'border-line-soft')} />;
+    return <SlideFrame slide={slide} shell={shell} thumb className={cn('rounded border', active ? 'border-brand' : 'border-line-soft', stripe)} />;
   }
-  const Icon = kind === 'table' ? Table2 : kind === 'graph' ? Network : kind === 'doc' ? FileText : FileCode2;
+  const Icon = kind === 'table' ? Table2 : kind === 'graph' ? Network : kind === 'media' ? Image : kind === 'doc' ? FileText : FileCode2;
   const spec = slide.spec ?? {};
   const meta = kind === 'table' && Array.isArray(spec.rows)
     ? `${spec.rows.length} rows`
     : kind === 'graph' && Array.isArray(spec.nodes)
       ? `${spec.nodes.length} nodes`
-      : kind.toUpperCase();
+      : kind === 'media' && typeof spec.media_kind === 'string'
+        ? spec.media_kind.toUpperCase()
+        : kind.toUpperCase();
   return (
     <div className={cn('flex aspect-video w-full flex-col justify-between rounded border bg-gradient-to-br from-surface to-surface-muted p-2.5',
-      active ? 'border-brand' : 'border-line-soft')} aria-hidden>
-      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-brand">
-        <Icon className="h-3.5 w-3.5" />
-        <span>{meta}</span>
+      active ? 'border-brand' : 'border-line-soft', stripe)} aria-hidden>
+      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-wide text-brand">
+        <span className="inline-flex items-center gap-1"><Icon className="h-3.5 w-3.5" /><span>{meta}</span></span>
+        <ReadinessBadge geo={geodesic} compact />
       </div>
-      <p className="line-clamp-2 text-[11px] font-medium leading-snug text-ink-strong">{slide.title || `Unit ${slide.n}`}</p>
+      <p className="line-clamp-2 text-[11px] font-medium leading-snug text-ink-strong">{cleanTitle || `Unit ${slide.n}`}</p>
     </div>
   );
 }
 
 interface Props {
   slides: Slide[];
-  /** The deck's shell document, so thumbnails look like the slide on stage. */
   shell?: string | null;
   current: number;
   onSelect: (n: number) => void;
   selected: number[];
-  /** Toggle one slide in the selection; with `range`, select from the last one to this one. */
   onToggle: (n: number, range: boolean) => void;
   selectable: boolean;
-  /** Per-slide menu actions; only for people who may edit the deck. */
   actions?: SlideActions;
 }
 
@@ -53,7 +55,6 @@ export function SlideRail({ slides, shell, current, onSelect, selected, onToggle
       onToggle(n, e.shiftKey);
     } else onSelect(n);
   };
-  // Closing only clears this slide's menu: a right-click on another thumbnail opens that one first.
   const contextMenu = (e: MouseEvent, n: number) => {
     if (!actions) return;
     e.preventDefault();
@@ -65,6 +66,7 @@ export function SlideRail({ slides, shell, current, onSelect, selected, onToggle
         {slides.map((s) => {
           const active = s.n === current;
           const chosen = selected.includes(s.n);
+          const { cleanTitle, geodesic } = parseSlideGeodesic(s);
           return (
             <li key={s.n} className="group relative w-40 shrink-0 lg:w-auto">
               {selectable && (
@@ -76,13 +78,14 @@ export function SlideRail({ slides, shell, current, onSelect, selected, onToggle
                   className={cn('absolute left-2 top-2 z-10 h-7 w-7 bg-surface/90 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100',
                     active && 'opacity-100')} />
               )}
-              <button type="button" aria-label={`Slide ${s.n}: ${s.title || 'untitled'}`} aria-current={active ? 'true' : undefined}
+              <button type="button" aria-label={`Slide ${s.n}: ${cleanTitle || 'untitled'}`} aria-current={active ? 'true' : undefined}
                 onClick={(e) => open(e, s.n)} onContextMenu={(e) => contextMenu(e, s.n)}
                 className={cn('block w-full rounded-md p-1.5 text-left transition-colors hover:bg-surface-hover', active && 'bg-surface-selected', chosen && 'ring-2 ring-brand/40')}>
                 <RailPreview slide={s} shell={shell} active={active} />
                 <span className="mt-1.5 flex items-start gap-1.5 text-xs">
                   <span className={cn('shrink-0 font-semibold leading-snug', active ? 'text-brand' : 'text-ink-muted')}>{s.n}</span>
-                  <span className="min-w-0 break-words leading-snug text-ink">{s.title || `Slide ${s.n}`}</span>
+                  <span className="min-w-0 flex-1 break-words leading-snug text-ink">{cleanTitle || `Slide ${s.n}`}</span>
+                  {s.kind === 'slide' && geodesic && <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full', READINESS_STYLE[geodesic.readiness].dot)} />}
                 </span>
               </button>
             </li>

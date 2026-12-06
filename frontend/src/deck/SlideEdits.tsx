@@ -5,6 +5,8 @@ import { Button } from '../components/ui/Button';
 import { ErrorText } from '../components/ui/ErrorText';
 import { Input, TextArea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
+import { InlineRich } from './MathText';
+import { parseSlideGeodesic } from './ReadinessBadge';
 
 export type EditSlide = (n: number, change: SlideChange) => Promise<void>;
 
@@ -34,13 +36,14 @@ function useSave(edit: EditSlide) {
 export function SlideTitle({ slide, edit }: { slide: Slide; edit?: EditSlide }) {
   const [draft, setDraft] = useState<string | null>(null);
   const { busy, error, save } = useSave(edit ?? (async () => undefined));
-  const title = slide.title || `Slide ${slide.n}`;
+  const { cleanTitle } = parseSlideGeodesic(slide);
+  const title = cleanTitle || `Slide ${slide.n}`;
   if (draft === null || !edit) {
     return (
-      <div className="flex min-w-0 items-start gap-1">
-        <h2 className="min-w-0 break-words font-display text-lg font-medium leading-snug text-ink-strong">{title}</h2>
+      <div className="flex min-w-0 items-start gap-1.5">
+        <h2 className="min-w-0 break-words font-display text-lg font-medium leading-snug text-ink-strong"><InlineRich text={title} /></h2>
         {edit && (
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label="Rename slide" onClick={() => setDraft(slide.title)}>
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label="Rename slide" onClick={() => setDraft(cleanTitle)}>
             <Pencil className="h-3.5 w-3.5" aria-hidden />
           </Button>
         )}
@@ -79,9 +82,9 @@ export function NotesPanel({ slide, edit, open, onToggle }: { slide: Slide; edit
         {open && edit && draft === null && <Button size="sm" onClick={() => setDraft(slide.notes)}>Edit notes</Button>}
       </div>
       {open && draft === null && (
-        <p className="whitespace-pre-wrap border-t border-line-soft px-4 py-3 text-sm text-ink">
-          {slide.notes || <span className="text-ink-muted">No presenter notes.</span>}
-        </p>
+        <div className="whitespace-pre-wrap border-t border-line-soft px-4 py-3 text-sm text-ink">
+          {slide.notes ? <InlineRich text={slide.notes} /> : <span className="text-ink-muted">No presenter notes.</span>}
+        </div>
       )}
       {open && draft !== null && (
         <form onSubmit={submit} className="border-t border-line-soft px-4 py-3" aria-label="Edit notes">

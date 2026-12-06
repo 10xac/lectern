@@ -22,7 +22,7 @@ from lectern.ingest.table_data import build_table_unit
 from lectern.models import Deck, IngestError, Slide, UnitKind
 
 SCHEMA_VERSIONS = frozenset({"nabla-dossier/1.0", "nabla-dossier/1.1"})
-UNIT_KINDS: frozenset[str] = frozenset({"slide", "markdown", "doc", "table", "graph"})
+UNIT_KINDS: frozenset[str] = frozenset({"slide", "markdown", "doc", "table", "graph", "media"})
 PALETTE: dict[str, tuple[str, str, str]] = {
     "RED": ("#dc2626", "#fef2f2", "#fecaca"),
     "AMBER": ("#d97706", "#fffbeb", "#fde68a"),
@@ -218,21 +218,35 @@ def _enrich_spec(
     return (raw_spec or None), body
 
 
+def _geodesic_meta(unit: dict[str, Any]) -> dict[str, Any]:
+    readiness, tag = _readiness_tag(unit)
+    out: dict[str, Any] = {"readiness": readiness, "label": tag}
+    for k in ("scrutiny_score", "epistemic_gap", "nabla_risk"):
+        if isinstance(val := unit.get(k), int | float):
+            out[k] = round(float(val), 4)
+    if unit.get("collapsed"):
+        out["collapsed"] = True
+    if concepts := _concepts_of(unit):
+        out["concepts"] = concepts
+    return out
+
+
 def _to_slide(n: int, unit: dict[str, Any], twin: dict[str, Any], stream: str, digest: str) -> Slide:
     lineage = unit["nabla_lineage"] if isinstance(unit.get("nabla_lineage"), dict) else {}
-    _, tag = _readiness_tag(unit)
     kind = _unit_kind(unit)
     raw_title = str(unit.get("title") or unit.get("unit_id") or f"Unit {n}").strip()
     base_body = _body_lines(unit, lineage)
     spec, full_body = _enrich_spec(n, kind, raw_title, unit, base_body)
+    merged_spec = dict(spec or {})
+    merged_spec["geodesic"] = _geodesic_meta(unit)
     return Slide(
         n=n,
         kind=kind,
-        title=f"[{tag}] {raw_title}",
+        title=raw_title,
         body=full_body,
         notes=_notes_text(unit, lineage, stream, digest),
         html=_render_card_html(n, unit, twin, lineage),
-        spec=spec,
+        spec=merged_spec,
         agent=_build_persona(unit, twin),
     )
 

@@ -32,11 +32,14 @@ from lectern import mcp_server, service
 from lectern.blobs import blobs_from_env
 from lectern.dna import InfluenceIn
 from lectern.files import FileError
+from lectern.ingest.media_unit import ALL_MEDIA_EXTS
+from lectern.migrate_pg import migrate_sqlite_to_pg
 from lectern.models import IngestError
+from lectern.pg_store import PgStore, store_from_env
 from lectern.providers.base import get_provider, provider_for
 from lectern.store import Store
 
-DECK_SUFFIXES = (".html", ".pptx", ".json", ".md", ".markdown", ".txt", ".csv", ".tsv")
+DECK_SUFFIXES = (".html", ".pptx", ".json", ".md", ".markdown", ".txt", ".csv", ".tsv", *ALL_MEDIA_EXTS)
 
 
 def ingest_file(store: Store, path: Path) -> int | None:
@@ -80,6 +83,9 @@ def main(argv: list[str] | None = None) -> int:
     p_serve = sub.add_parser("serve")
     p_serve.add_argument("--port", type=int, default=8000)
     p_serve.add_argument("--host", default="127.0.0.1")
+    p_mig = sub.add_parser("migrate-sqlite-to-pg")
+    p_mig.add_argument("--sqlite", type=Path, required=True)
+    p_mig.add_argument("--pg", default="")
     add_dna_commands(sub)
     args = parser.parse_args(argv)
     if args.cmd == "serve":
@@ -92,7 +98,21 @@ def main(argv: list[str] | None = None) -> int:
         redact_logs()
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
-    store = Store(os.environ.get("LECTERN_DB", "lectern.db"))
+    if args.cmd == "migrate-sqlite-to-pg":
+        from lectern.api import build_hub
+
+        dsn = (args.pg or os.environ.get("LECTERN_DATABASE_URL") or "").strip()
+        if not dsn:
+            print("error: provide --pg postgresql://... or set LECTERN_DATABASE_URL", file=sys.stderr)
+            return 2
+        pg = PgStore(dsn)
+        hub = build_hub(pg, blobs=blobs_from_env())
+        copied = migrate_sqlite_to_pg(args.sqlite, pg)
+        hub.catalog.ensure_all_indexed()
+        print(json.dumps({"status": "ok", "copied": copied}, indent=2))
+        pg.close()
+        return 0
+    store = store_from_env("lectern.db")
     try:
         if args.cmd in DNA_COMMANDS:
             return dna_command(store, args)

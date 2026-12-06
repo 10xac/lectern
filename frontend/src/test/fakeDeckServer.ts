@@ -38,5 +38,7 @@ export function fakeDeckServer() {
     meta: {}, chain: { valid: true, count: 0, imported_count: 0, local_count: 0, head_hash: null }, events: [],
   });
   vi.mocked(api.deckFiles).mockResolvedValue([]);
+  vi.mocked(api.recordTelemetry).mockResolvedValue(undefined as never);
+  vi.mocked(api.deckHistory).mockResolvedValue({ stats: null, revisions: [] });
   return { threads, watchers, state, finish };
 }

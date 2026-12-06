@@ -11,8 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_serializer
 
-UnitKind = Literal["slide", "markdown", "doc", "table", "graph"]
-SourceKind = Literal["html", "pptx", "gslides", "folder", "dossier", "markdown", "table", "graph"]
+UnitKind = Literal["slide", "markdown", "doc", "table", "graph", "media"]
+SourceKind = Literal["html", "pptx", "gslides", "folder", "dossier", "markdown", "table", "graph", "media"]
 AgentName = str  # "slide-<n>" or "deck"
 
 MAX_QUESTION_CHARS = 1000

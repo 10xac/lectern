@@ -9,6 +9,7 @@ import { cn } from '../lib/cn';
 import { CitationChip, stripMarkers } from './Citations';
 import { ConfidenceChips, Votes } from './Confidence';
 import { JobLanes } from './JobLanes';
+import { InlineRich } from './MathText';
 
 interface Props {
   /** The thread, from `useSlideChat` (kept by the caller so running questions survive a tab switch). */
@@ -29,7 +30,7 @@ function Bubble({ m, onJump, onTrace }: { m: Message } & Pick<Props, 'onJump' | 
         <span className="mb-1 flex items-center gap-1 text-xs text-ink-muted"><Bot className="h-3 w-3" aria-hidden />{m.agent}</span>
       )}
       {m.failed && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 text-danger" aria-hidden />}
-      <p className="whitespace-pre-wrap text-ink">{stripMarkers(m.text)}</p>
+      <div className="whitespace-pre-wrap text-ink"><InlineRich text={stripMarkers(m.text)} /></div>
       {m.citations && m.citations.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">{m.citations.map((c) => <CitationChip key={c.block_id} citation={c} onJump={onJump} />)}</div>
       )}

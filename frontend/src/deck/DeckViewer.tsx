@@ -1,12 +1,13 @@
 import { ChevronLeft, ChevronRight, GripVertical, NotebookPen, Plus, X } from 'lucide-react';
-import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Deck, Visibility } from '../api';
+import { useEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { api, type Deck, type Visibility } from '../api';
 import { Button } from '../components/ui/Button';
 import { useSlideChat } from '../hooks/useSlideChat';
 import { cn } from '../lib/cn';
 import { AuthorData } from './AuthorData';
 import { BulkNotes } from './BulkNotes';
 import { DeckBar } from './DeckBar';
+import { HistoryDrawer } from './HistoryDrawer';
 import { elementsOfUnit, InfluenceDrawer } from './InfluenceDrawer';
 import { ShareDialog } from './ShareDialog';
 import { SidePanel } from './SidePanel';
@@ -87,17 +88,27 @@ export function DeckViewer(props: ViewerProps) {
   const slideChat = useSlideChat(deck.id, view.current);
   const deckChat = useSlideChat(deck.id, null);
   const [share, setShare] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [bulkNotes, setBulkNotes] = useState(false);
   const [sideWidth, setSideWidth] = useState(readSideWidth);
   const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    void api.recordTelemetry?.(deck.id, { kind: 'view', seconds: 0 })?.catch?.(() => undefined);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void api.recordTelemetry?.(deck.id, { kind: 'study', seconds: 30 })?.catch?.(() => undefined);
+      }
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [deck.id]);
   const slide = deck.slides.find((s) => s.n === view.current) ?? deck.slides[0];
   const edit = canEdit ? props.editSlide : undefined;
   if (!slide) return <p className="p-8 text-ink-muted">This deck has no slides.</p>;
   return (
     <div className="flex flex-col lg:h-[calc(100vh-64px)]">
       <DeckBar deck={deck} presentTo={`${base}/${deck.id}/present?slide=${slide.n}`} back={base === '/deck' ? '/' : undefined} canDownload={canEdit}
-        onShare={canEdit ? () => setShare(true) : undefined} onInfluence={canEdit ? () => void view.dna.open() : undefined} />
+        onHistory={() => setHistoryOpen(true)} onShare={canEdit ? () => setShare(true) : undefined} onInfluence={canEdit ? () => void view.dna.open() : undefined} />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside className="shrink-0 border-b border-line-soft bg-surface lg:w-56 lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-60">
           {canEdit && view.selected.length > 0 && (
@@ -130,6 +141,7 @@ export function DeckViewer(props: ViewerProps) {
         </aside>
       </div>
       {canEdit && <SlideActionDialogs actions={actions} />}
+      {historyOpen && <HistoryDrawer deckId={deck.id} canEdit={canEdit} onRestored={props.reload} onClose={() => setHistoryOpen(false)} />}
       <Overlays {...props} view={view} slideN={slide.n} share={share} setShare={setShare} bulkNotes={bulkNotes} setBulkNotes={setBulkNotes} />
     </div>
   );

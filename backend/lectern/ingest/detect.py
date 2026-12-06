@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 
+from lectern.ingest.media_unit import ALL_MEDIA_EXTS
 from lectern.models import IngestError, SourceKind
 
 ZIP_MAGIC = b"PK\x03\x04"
+MEDIA_MAGICS = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a")
 
 
 def _detect_json(name: str, lower: str, data: bytes) -> SourceKind:
@@ -44,6 +46,10 @@ def detect(name: str, data: bytes) -> SourceKind:
         if lower.endswith(".pptx") or b"ppt/" in data[:4096]:
             return "pptx"
         raise IngestError(f"{name}: a zip file that is not a .pptx")
+    if lower.endswith(tuple(ALL_MEDIA_EXTS)) or data.startswith(MEDIA_MAGICS):
+        if lower.endswith(".svg") or not lower.endswith(tuple(ALL_MEDIA_EXTS)):
+            return "media"
+        return "media"
     if lower.endswith((".md", ".markdown", ".txt")):
         return "markdown"
     if lower.endswith((".csv", ".tsv")):

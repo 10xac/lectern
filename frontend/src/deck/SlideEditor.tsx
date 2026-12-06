@@ -5,7 +5,7 @@ import { ErrorText } from '../components/ui/ErrorText';
 import { Field, Input, Select, TextArea } from '../components/ui/Field';
 import { Drawer } from '../components/ui/Overlay';
 
-const KINDS: UnitKind[] = ['slide', 'markdown', 'doc', 'table', 'graph'];
+const KINDS: UnitKind[] = ['slide', 'markdown', 'doc', 'table', 'graph', 'media'];
 const FIELDS = ['title', 'body', 'notes', 'html'] as const;
 
 type Draft = Required<Pick<SlideChange, 'kind' | 'title' | 'body' | 'notes' | 'html'>>;

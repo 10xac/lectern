@@ -39,6 +39,7 @@ UPLOAD = re.compile(r"^/(decks(/\d+/(files|attachments))?|slides|file/content)$"
 SECRET_NAME = re.compile(r"(_KEY|_TOKEN|_PASSWORD)$")
 API = (
     "/decks",
+    "/search/",
     "/jobs",
     "/files",
     "/file",
