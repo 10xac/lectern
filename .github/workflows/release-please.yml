@@ -1,0 +1,26 @@
+# Automated SemVer release PRs and GitHub releases via Conventional Commits.
+# Merging the release PR creates tag vX.Y.Z + GitHub Release, which triggers deploy-prod.yml.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: googleapis/release-please-action@16a9c90856f4270fd5ab7eb6df0bf24f0e812c4d # v4.4.0
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

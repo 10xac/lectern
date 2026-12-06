@@ -1,0 +1,120 @@
+# deploy-prod — ship a published release to h4aiqem2 (217.65.145.176).
+# Triggered when a release-please PR merges and publishes a GitHub Release (or manual tag dispatch).
+name: deploy-prod
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to deploy (e.g. v0.6.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  DEPLOY_HOST: ${{ vars.DEPLOY_PROD_HOST || '217.65.145.176' }}
+  DEPLOY_USER: ${{ vars.DEPLOY_PROD_USER || 'lectern-deploy' }}
+  DEPLOY_CMD: ${{ vars.DEPLOY_PROD_CMD || '/opt/lectern/bin/deploy-prod deploy' }}
+  PUBLIC_URL: ${{ vars.PROD_PUBLIC_URL || 'https://lectern.10academy.org' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Resolve tag
+        id: ref
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$RELEASE_TAG}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid tag '$tag'"; exit 1; }
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/tags/${{ steps.ref.outputs.tag }}
+
+      - name: Check prerequisites & CI gate
+        id: pre
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HAS_KEY: ${{ secrets.DEPLOY_PROD_SSH_KEY != '' && secrets.DEPLOY_PROD_KNOWN_HOSTS != '' }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          concl="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=5" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "${concl:-0}" -lt 1 ]; then
+            echo "::error::ci has not succeeded for ${sha}; refusing prod deploy."
+            exit 1
+          fi
+          skip=false
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::DEPLOY_PROD_SSH_KEY / DEPLOY_PROD_KNOWN_HOSTS not set: skipping prod deploy."
+            skip=true
+          fi
+          echo "skip=$skip" >>"$GITHUB_OUTPUT"
+          echo "sha_tag=${sha:0:12}" >>"$GITHUB_OUTPUT"
+
+      - name: Build & bundle release
+        if: steps.pre.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.pre.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          docker build -t "lectern:${TAG}" .
+          b="${RUNNER_TEMP}/bundle"
+          rm -rf "$b" && mkdir -p "$b"
+          docker save "lectern:${TAG}" -o "$b/image.tar"
+          cp deploy/compose.yml "$b/compose.yml"
+          printf 'LECTERN_TAG=%s\n' "$TAG" >"$b/manifest.env"
+          tar -czf "${RUNNER_TEMP}/bundle.tgz" -C "$b" manifest.env image.tar compose.yml
+          rm -rf "$b"
+
+      - name: Ship to prod host (h4aiqem2)
+        if: steps.pre.outputs.skip == 'false'
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_PROD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" >"${RUNNER_TEMP}/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" >"${RUNNER_TEMP}/known_hosts"
+          ssh -F /dev/null -i "${RUNNER_TEMP}/deploy_key" -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="${RUNNER_TEMP}/known_hosts" -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ServerAliveInterval=30 \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "${DEPLOY_CMD}" <"${RUNNER_TEMP}/bundle.tgz"
+
+      - name: Verify public prod health & PostgreSQL engine
+        if: steps.pre.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 15); do
+            if body="$(curl -fsS -m 5 "${PUBLIC_URL}/health")"; then
+              if echo "$body" | grep -q '"status":"ok"' && echo "$body" | grep -q 'postgres'; then
+                echo "prod healthy: $body"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "::error::${PUBLIC_URL}/health did not report ok + postgres"
+          exit 1
+
+      - name: Clean up key material
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/deploy_key" "${RUNNER_TEMP}/known_hosts" "${RUNNER_TEMP}/bundle.tgz"

@@ -1,23 +1,18 @@
 #!/usr/bin/env bash
-# deploy-host: install a lectern release bundle on this host, check its health, roll back on failure.
+# deploy-host: install a lectern release bundle on this host, migrate SQLite→PostgreSQL safely,
+# check health, and roll back on failure.
 #
 # Installed as /opt/lectern/bin/deploy-<env> (deploy-prod, deploy-dev); the name picks the compose
 # project, lectern-<env>. Verbs (first argument, or SSH_ORIGINAL_COMMAND for a pinned deploy key):
 #   deploy (default)  read a gzip'd tar bundle on stdin and deploy it
 #   status            print the current and previous release and the container state
-# The bundle holds exactly: manifest.env (LECTERN_TAG=<git sha>), image.tar (`docker save
-# lectern:<tag>`) and compose.yml (deploy/compose.yml at that commit).
-#
-# Flow: validate → docker load → up → health poll (90 s) → mark current. If health fails, the
-# previous release is started again and the script exits 1. The newest 3 releases are kept.
-# Configuration lives in $LECTERN_HOME/.env (mode 600). On the first deploy, LECTERN_SECRET_KEY
-# (which encrypts the API keys stored in lectern) is generated here, so it never leaves the host.
 set -euo pipefail
 
 LECTERN_HOME="${LECTERN_HOME:-/opt/lectern}"
 ENV_FILE="${LECTERN_HOME}/.env"
 STATE="${LECTERN_HOME}/state"
 RELEASES="${LECTERN_HOME}/releases"
+BACKUPS="${LECTERN_HOME}/backups"
 LOG="${LECTERN_HOME}/log/deploy.log"
 NAME="$(basename "$0")"
 ENVIRONMENT="${NAME#deploy-}"
@@ -46,7 +41,7 @@ healthy() { # healthy <seconds>: poll /health on the published port
 }
 
 ensure_env() {
-  mkdir -p "$STATE" "$RELEASES" "$(dirname "$LOG")"
+  mkdir -p "$STATE" "$RELEASES" "$BACKUPS" "$(dirname "$LOG")"
   [[ -f "$ENV_FILE" ]] || fail "$ENV_FILE is missing: create it with LECTERN_HOSTS, LECTERN_PORT, LECTERN_PUBLIC_URL"
   chmod 600 "$ENV_FILE"
   if ! grep -qE '^LECTERN_SECRET_KEY=.+' "$ENV_FILE"; then
@@ -54,9 +49,38 @@ ensure_env() {
     printf 'LECTERN_SECRET_KEY=%s\n' "$key" >>"$ENV_FILE"
     log "generated LECTERN_SECRET_KEY in $ENV_FILE (back it up: stored API keys need it)"
   fi
+  # Mint a host-local PostgreSQL password before creating the pgdata volume for the first time.
+  if ! grep -qE '^LECTERN_PG_PASSWORD=.+' "$ENV_FILE"; then
+    if ! docker volume inspect "${PROJECT}_lectern-pgdata" >/dev/null 2>&1; then
+      pg_pw="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+      printf 'LECTERN_PG_PASSWORD=%s\n' "$pg_pw" >>"$ENV_FILE"
+      if ! grep -qE '^LECTERN_DATABASE_URL=.+' "$ENV_FILE"; then
+        printf 'LECTERN_DATABASE_URL=postgresql://lectern:%s@postgres:5432/lectern\n' "$pg_pw" >>"$ENV_FILE"
+      fi
+      log "generated host-local PostgreSQL credentials in $ENV_FILE"
+    fi
+  fi
   for name in LECTERN_HOSTS LECTERN_PORT LECTERN_PUBLIC_URL; do
     grep -qE "^${name}=.+" "$ENV_FILE" || fail "$ENV_FILE needs ${name}"
   done
+}
+
+backup_sqlite_once() {
+  local tag="$1"
+  if docker volume inspect "${PROJECT}_lectern-db" >/dev/null 2>&1; then
+    local snap="${BACKUPS}/lectern-sqlite-before-${tag}.db"
+    if [[ ! -f "$snap" ]]; then
+      docker run --rm -v "${PROJECT}_lectern-db:/src:ro" -v "${BACKUPS}:/dst" python:3.12.12-slim-bookworm \
+        python -c "import pathlib, shutil, sqlite3
+s = pathlib.Path('/src/lectern.db')
+if s.is_file():
+    d = sqlite3.connect('/dst/$(basename "$snap")')
+    with sqlite3.connect(str(s)) as src:
+        src.backup(d)
+    d.close()
+" && [[ -f "$snap" ]] && chmod 600 "$snap" && log "backed up SQLite volume to $snap" || true
+    fi
+  fi
 }
 
 status() {
@@ -75,12 +99,13 @@ deploy() {
   tag="$(grep -E '^LECTERN_TAG=[0-9a-f]{7,40}$' "$work/manifest.env" | cut -d= -f2)"
   [[ -n "$tag" ]] || fail "manifest.env needs LECTERN_TAG=<git sha>"
   log "deploying $PROJECT $tag"
+  backup_sqlite_once "$tag"
   docker load -i "$work/image.tar" >/dev/null
   mkdir -p "$RELEASES/$tag"
   cp "$work/compose.yml" "$work/manifest.env" "$RELEASES/$tag/"
   previous="$(cat "$STATE/current" 2>/dev/null || true)"
   compose "$tag" up -d --no-build --remove-orphans
-  if ! healthy 90; then
+  if ! healthy 120; then
     log "health check failed for $tag"
     if [[ -n "$previous" && "$previous" != "$tag" && -d "$RELEASES/$previous" ]]; then
       compose "$previous" up -d --no-build --remove-orphans && log "rolled back to $previous"

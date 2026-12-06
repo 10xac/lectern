@@ -1,0 +1,97 @@
+# deploy-dev — ship main to the dev host after `ci` passes on main (or manual dispatch).
+# Secrets: DEPLOY_DEV_SSH_KEY and DEPLOY_DEV_KNOWN_HOSTS (skips with a warning until configured).
+name: deploy-dev
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  DEPLOY_HOST: ${{ vars.DEPLOY_DEV_HOST || '145.223.121.147' }}
+  DEPLOY_USER: ${{ vars.DEPLOY_DEV_USER || 'lectern-deploy' }}
+  DEPLOY_CMD: ${{ vars.DEPLOY_DEV_CMD || '/opt/lectern-dev/bin/deploy-dev deploy' }}
+  PUBLIC_URL: ${{ vars.DEV_PUBLIC_URL || 'https://dev-lectern.10academy.org' }}
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Check prerequisites
+        id: pre
+        env:
+          HAS_KEY: ${{ secrets.DEPLOY_DEV_SSH_KEY != '' && secrets.DEPLOY_DEV_KNOWN_HOSTS != '' }}
+        run: |
+          set -euo pipefail
+          skip=false
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::DEPLOY_DEV_SSH_KEY / DEPLOY_DEV_KNOWN_HOSTS not set: skipping dev deploy."
+            skip=true
+          fi
+          sha="$(git rev-parse HEAD)"
+          echo "skip=$skip" >>"$GITHUB_OUTPUT"
+          echo "tag=${sha:0:12}" >>"$GITHUB_OUTPUT"
+
+      - name: Build & bundle release
+        if: steps.pre.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.pre.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker build -t "lectern:${TAG}" .
+          b="${RUNNER_TEMP}/bundle"
+          rm -rf "$b" && mkdir -p "$b"
+          docker save "lectern:${TAG}" -o "$b/image.tar"
+          cp deploy/compose.yml "$b/compose.yml"
+          printf 'LECTERN_TAG=%s\n' "$TAG" >"$b/manifest.env"
+          tar -czf "${RUNNER_TEMP}/bundle.tgz" -C "$b" manifest.env image.tar compose.yml
+          rm -rf "$b"
+
+      - name: Ship to dev host
+        if: steps.pre.outputs.skip == 'false'
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_DEV_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_DEV_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" >"${RUNNER_TEMP}/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" >"${RUNNER_TEMP}/known_hosts"
+          ssh -F /dev/null -i "${RUNNER_TEMP}/deploy_key" -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="${RUNNER_TEMP}/known_hosts" -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ServerAliveInterval=30 \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "${DEPLOY_CMD}" <"${RUNNER_TEMP}/bundle.tgz"
+
+      - name: Verify public dev health
+        if: steps.pre.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 12); do
+            if curl -fsS -m 5 "${PUBLIC_URL}/health" | grep -q '"status":"ok"'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::${PUBLIC_URL}/health did not report ok"
+          exit 1
+
+      - name: Clean up key material
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/deploy_key" "${RUNNER_TEMP}/known_hosts" "${RUNNER_TEMP}/bundle.tgz"
