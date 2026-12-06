@@ -155,6 +155,11 @@ def test_sqlite_to_pgstore_migration_and_pgvector_hybrid_search(tmp_path: Path) 
         "sheaf.md", b"# Cellular Sheaf Theory\n\n$$H^0 = \\ker(\\delta_0)$$\n\nGlobal sections."
     )
     assert created.id is not None
+    from lectern.ledger import VerdictIn
+
+    sq_hub.record_ledger_verdict(
+        created.id, VerdictIn(status="mastered", title="Verified H^0", slide=1, target_event_id="e0")
+    )
     sq_hub.users.invite("researcher@example.org", "admin")
 
     # 2. Create an isolated temporary schema on PostgreSQL 17 + pgvector and migrate!
