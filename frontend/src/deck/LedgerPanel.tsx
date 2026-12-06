@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorText } from '../components/ui/ErrorText';
 import { Input, Select, TextArea } from '../components/ui/Field';
+import { InfoTip } from '../components/ui/InfoTip';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../lib/cn';
 
@@ -149,6 +150,11 @@ export function LedgerPanel({ deckId, slide, highlightEventId, canEdit }: Props)
           className="rounded border border-line px-2 py-0.5 text-ink-soft hover:text-ink">
           {scope === 'deck' ? 'Whole workspace' : `Unit ${slide}`}
         </button>
+        <InfoTip title="Epistemic Ledger & Luhmannian Cuts" ariaLabel="Explain Ledger terms">
+          <p><strong>Chain verified:</strong> SHA-256 hash chain over every imported Nabla cut and local review verdict.</p>
+          <p><strong>action vs experience:</strong> <code>action</code> = deliberate system/author cut; <code>experience</code> = external world/literature observation.</p>
+          <p><strong>Altitudes:</strong> <code>L3</code> Formal math · <code>L2</code> Architecture · <code>L1</code> Procedure · <code>L0</code> Code/Ops. Save <code>mastered</code> to raise workspace Mastery %.</p>
+        </InfoTip>
         <a href={`${BASE}/decks/${deckId}/ledger/export`} download={`deck-${deckId}-ledger.jsonl`}
           className="ml-auto inline-flex items-center gap-1 text-ink-soft hover:text-brand">
           <Download className="h-3.5 w-3.5" aria-hidden />JSONL

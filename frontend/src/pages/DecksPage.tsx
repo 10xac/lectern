@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, LayoutGrid, List, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleHelp, LayoutGrid, List, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type CatalogItem, type CatalogQuery, type CatalogResponse, type UnitSearchResponse } from '../api';
@@ -6,6 +6,8 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorText } from '../components/ui/ErrorText';
 import { Input, Select } from '../components/ui/Field';
+import { HelpDrawer } from '../components/ui/HelpDrawer';
+import { InfoTip } from '../components/ui/InfoTip';
 import { PageHeader } from '../components/ui/PageHeader';
 import { UploadButton } from '../components/UploadButton';
 import { Page } from '../layout/AppShell';
@@ -34,10 +36,16 @@ function LibraryToolbar({ query, searchScope, viewMode, sidebarOpen, hasFilters,
           placeholder={searchScope === 'units' ? 'Hybrid pgvector + BM25 search across equations, slides & media…' : 'Filter workspaces by title, category, topic or summary…'}
           value={query.q ?? ''} onChange={(e) => onPatch({ q: e.target.value, page: 1 })} className="pl-8" />
       </div>
-      <Select aria-label="Search target" value={searchScope} onChange={(e) => onScope(e.target.value as 'decks' | 'units')} className="w-40">
-        <option value="decks">Scope: Workspaces</option>
-        <option value="units">Scope: All Units (RRF)</option>
-      </Select>
+      <div className="inline-flex items-center gap-1">
+        <Select aria-label="Search target" value={searchScope} onChange={(e) => onScope(e.target.value as 'decks' | 'units')} className="w-40">
+          <option value="decks">Scope: Workspaces</option>
+          <option value="units">Scope: All Units (RRF)</option>
+        </Select>
+        <InfoTip title="Search Scope & Hybrid RRF" ariaLabel="Explain search scope">
+          <p><strong>Workspaces:</strong> Filters decks by title, category, format &amp; <code>#topics</code>.</p>
+          <p><strong>All Units (RRF):</strong> Combines PostgreSQL <code>pgvector</code> semantic search + BM25 lexical matching across every slide, equation, table &amp; media unit.</p>
+        </InfoTip>
+      </div>
       {searchScope === 'decks' && (
         <>
           <Select aria-label="Sort workspaces" value={query.sort ?? 'recent'}
@@ -67,6 +75,24 @@ function LibraryToolbar({ query, searchScope, viewMode, sidebarOpen, hasFilters,
   );
 }
 
+function LibraryPager({ page, totalPages, total, hasMore, onPage }: {
+  page: number; totalPages: number; total: number; hasMore: boolean; onPage: (p: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-lg border border-line-soft bg-surface px-4 py-2 text-xs text-ink-muted">
+      <span>Page {page} of {totalPages} ({total} workspaces)</span>
+      <div className="flex gap-1.5">
+        <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          <ChevronLeft className="h-3.5 w-3.5" /> Prev
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!hasMore} onClick={() => onPage(page + 1)}>
+          Next <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** Scalable Library Navigator: Card vs Table views, faceted taxonomy, hybrid pgvector unit search & bulk manager. */
 export function DecksPage() {
   const navigate = useNavigate();
@@ -78,6 +104,7 @@ export function DecksPage() {
   const [unitRes, setUnitRes] = useState<UnitSearchResponse | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -96,16 +123,16 @@ export function DecksPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const patchQuery = (patch: Partial<CatalogQuery>) => {
-    setSelected([]);
-    setQuery((prev) => ({ ...prev, ...patch }));
-  };
+  const patchQuery = (patch: Partial<CatalogQuery>) => (setSelected([]), setQuery((prev) => ({ ...prev, ...patch })));
   const toggleSelect = (id: number) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const upload = (
-    <UploadButton label="Upload deck" variant="primary" accept={ACCEPT_ALL}
-      upload={api.uploadDeck} onDone={(d) => navigate(`/deck/${d.id}`)} />
+  const upload = <UploadButton label="Upload deck" variant="primary" accept={ACCEPT_ALL} upload={api.uploadDeck} onDone={(d) => navigate(`/deck/${d.id}`)} />;
+  const headerActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="ghost" onClick={() => setGuideOpen(true)}><CircleHelp className="h-4 w-4 text-brand" aria-hidden /> Metrics Guide</Button>
+      {upload}
+    </div>
   );
   const items = catalog?.items ?? [];
   const totalPages = catalog ? Math.max(1, Math.ceil(catalog.total / catalog.page_size)) : 1;
@@ -115,7 +142,7 @@ export function DecksPage() {
     <Page>
       <PageHeader title="Workspace Library"
         description="Presentations, LaTeX Markdown papers, CSV tables, Sheaf/Concept graphs, figures, videos and Nabla dossiers."
-        actions={upload} />
+        actions={headerActions} />
       <ErrorText>{error}</ErrorText>
       <LibraryToolbar query={query} searchScope={searchScope} viewMode={viewMode} sidebarOpen={sidebarOpen}
         hasFilters={hasFilters} onPatch={patchQuery} onScope={setSearchScope} onView={setViewMode}
@@ -145,22 +172,14 @@ export function DecksPage() {
                 onEditMeta={setEditingItem} onChanged={() => void load()} selectable />
             )}
             {searchScope === 'decks' && catalog.total > catalog.page_size && (
-              <div className="flex items-center justify-between rounded-lg border border-line-soft bg-surface px-4 py-2 text-xs text-ink-muted">
-                <span>Page {catalog.page} of {totalPages} ({catalog.total} workspaces)</span>
-                <div className="flex gap-1.5">
-                  <Button size="sm" variant="ghost" disabled={catalog.page <= 1} onClick={() => patchQuery({ page: catalog.page - 1 })}>
-                    <ChevronLeft className="h-3.5 w-3.5" /> Prev
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={!catalog.has_more} onClick={() => patchQuery({ page: catalog.page + 1 })}>
-                    Next <ChevronRight className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
+              <LibraryPager page={catalog.page} totalPages={totalPages} total={catalog.total}
+                hasMore={catalog.has_more} onPage={(p) => patchQuery({ page: p })} />
             )}
           </div>
         </div>
       )}
       {editingItem && <DeckMetaModal item={editingItem} onSaved={() => void load()} onClose={() => setEditingItem(null)} />}
+      {guideOpen && <HelpDrawer initialTab="library" onClose={() => setGuideOpen(false)} />}
     </Page>
   );
 }

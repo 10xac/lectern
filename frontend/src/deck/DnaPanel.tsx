@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type DnaGraph as Graph } from '../api';
 import { EmptyState } from '../components/ui/EmptyState';
+import { InfoTip } from '../components/ui/InfoTip';
 import { cn } from '../lib/cn';
 import { DnaGraph, DnaLegend } from './DnaGraph';
 import { FilesCheck } from './FilesCheck';
@@ -63,6 +64,10 @@ export function DnaPanel({ deckId, slide, version, onOpen, admin = false }: Prop
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Toggle label="View" value={view} onChange={setView} options={[['graph', 'Graph'], ['text', 'Text']]} />
         <Toggle label="Scope" value={scope} onChange={setScope} options={[['slide', `Slide ${slide}`], ['deck', 'Whole deck']]} />
+        <InfoTip title="Conceptual DNA Provenance" align="right" ariaLabel="Explain DNA graph">
+          <p>Maps papers, datasets, theorems, and Nabla events that shaped this unit (<code>high</code>, <code>medium</code>, or <code>background</code> degree).</p>
+          <p>Referenced files are SHA-256 hashed so stale slides are flagged automatically when source data changes.</p>
+        </InfoTip>
       </div>
       {view === 'graph' && graph && (
         <div className={expanded ? 'fixed inset-4 z-50 flex flex-col rounded-xl border border-line bg-surface p-4 shadow-2xl' : ''}>

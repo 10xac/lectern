@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from lectern.guard import RateLimiter, client_ip
 from lectern.hub import Hub
 
 LifecycleFilter = Literal["active", "archived", "trashed", "all"]
@@ -53,6 +55,8 @@ def _actor_email(request: Request) -> str:
 
 
 def add_catalog_routes(app: FastAPI, hub: Hub) -> None:
+    telemetry_limiter = RateLimiter(180)
+
     @app.get("/decks/catalog")
     def get_catalog(
         request: Request,
@@ -126,7 +130,11 @@ def add_catalog_routes(app: FastAPI, hub: Hub) -> None:
         return hub.catalog.reanalyze_deck(deck_id, provider=hub.jobs.provider)
 
     @app.post("/decks/{deck_id}/telemetry")
-    def record_telemetry(deck_id: int, body: TelemetryBody) -> dict[str, Any]:
+    def record_telemetry(deck_id: int, body: TelemetryBody, request: Request) -> dict[str, Any]:
+        if not telemetry_limiter.allow(f"{deck_id}:{client_ip(request, os.environ)}"):
+            item = hub.catalog.get_item(deck_id)
+            if item is not None:
+                return item
         return hub.catalog.record_telemetry(deck_id, kind=body.kind, seconds=body.seconds)
 
     @app.get("/decks/{deck_id}/history")

@@ -50,6 +50,13 @@ def test_public_decks_are_open_and_visitors_keep_their_own_threads(owner: TestCl
     job = guest.post(f"/decks/{d}/slides/2/ask?wait=true", json=ASK).json()
     assert job["status"] == "answered" and guest.get(f"/jobs/{job['id']}").status_code == 200
     assert guest.get(f"/decks/{d}/slides/2/dna?format=text").status_code == 200
+    assert guest.get(f"/decks/{d}/ledger").status_code == 200
+    assert guest.get(f"/decks/{d}/sharing").json()["visibility"] == "public"
+    assert guest.post(f"/decks/{d}/telemetry", json={"kind": "view", "seconds": 0}).json()["view_count"] >= 1
+    docs = guest.get("/docs-library").json()["items"]
+    assert docs and docs[0]["path"] == "user-guide-and-metrics.md"
+    assert "Scrutiny" in guest.get("/docs-library/user-guide-and-metrics.md").json()["markdown"]
+    assert guest.get("/docs-library/../pyproject.toml").status_code == 404
     assert [m["role"] for m in guest.get(f"/decks/{d}/slides/2/messages").json()] == ["user", "agent"]
     assert owner.get(f"/decks/{d}/slides/2/messages").json() == []  # the owner's thread is their own
     other = visitor(owner)

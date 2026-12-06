@@ -27,6 +27,7 @@ class CatalogService(CatalogMutationsMixin):
     def __init__(self, store: Store, embedder: CachedEmbedder | None = None) -> None:
         self.store = store
         self.embedder = embedder or embedder_from_env(store)
+        self._boot_indexed = False
         with store.tx() as db:
             db.executescript(CATALOG_SCHEMA)
             if store.is_postgres and store.has_pgvector:
@@ -38,8 +39,11 @@ class CatalogService(CatalogMutationsMixin):
                         " ON unit_index USING hnsw (embedding_vec vector_cosine_ops)"
                     )
 
-    def ensure_all_indexed(self) -> None:
+    def ensure_all_indexed(self, *, once: bool = False) -> None:
         """Index any deck missing from ``deck_catalog`` and clean legacy title prefixes."""
+        if once and self._boot_indexed:
+            return
+        self._boot_indexed = True
         with self.store.tx() as db:
             missing = [
                 int(r["id"])
@@ -264,7 +268,7 @@ class CatalogService(CatalogMutationsMixin):
         public_only: bool = False,
     ) -> dict[str, Any]:
         """Filtered, sorted, paginated deck catalog + facet counts."""
-        self.ensure_all_indexed()
+        self.ensure_all_indexed(once=True)
         order_by = SORT_CLAUSES.get(sort, SORT_CLAUSES["recent"])
         with self.store.tx() as db:
             rows = db.execute(
@@ -359,7 +363,7 @@ class CatalogService(CatalogMutationsMixin):
         public_only: bool = False,
     ) -> dict[str, Any]:
         """Hybrid lexical (BM25) + semantic (pgvector HNSW / cosine) RRF search over units."""
-        self.ensure_all_indexed()
+        self.ensure_all_indexed(once=True)
         with self.store.tx() as db:
             rows = db.execute(
                 "SELECT u.*, d.title AS deck_title, d.visibility, c.category, c.lifecycle"

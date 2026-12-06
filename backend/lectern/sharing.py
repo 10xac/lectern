@@ -30,8 +30,9 @@ from lectern.users import MAX_PASSWORD, hash_password, verify_password
 
 Visibility = Literal["private", "public", "password"]
 # What a visitor may do on a deck they can see: read it, its threads, DNA and traces; ask; follow jobs.
-PUBLIC_GET = re.compile(r"^/decks/(\d+)(/slides/\d+)?(/messages|/dna|/influences)?$")
+PUBLIC_GET = re.compile(r"^/decks/(\d+)(/slides/\d+)?(/messages|/dna|/influences|/ledger|/sharing)?$")
 PUBLIC_ASK = re.compile(r"^/decks/(\d+)(/slides/\d+)?/ask$")
+PUBLIC_TELEMETRY = re.compile(r"^/decks/(\d+)/telemetry$")
 UNLOCK = re.compile(r"^/decks/(\d+)/unlock$")
 JOB = re.compile(r"^/jobs/(\w+)(/events)?$")
 TRACE = re.compile(r"^/traces/(\d+)$")
@@ -109,7 +110,12 @@ class Sharing:
 
     def deck_of(self, path: str, method: str, job_deck: Any) -> int | None:
         """The deck a visitor's request is about, if it is one a visitor may make; else None."""
-        for pattern, verb in ((PUBLIC_GET, "GET"), (PUBLIC_ASK, "POST"), (UNLOCK, "POST")):
+        for pattern, verb in (
+            (PUBLIC_GET, "GET"),
+            (PUBLIC_ASK, "POST"),
+            (PUBLIC_TELEMETRY, "POST"),
+            (UNLOCK, "POST"),
+        ):
             m = pattern.match(path)
             if m and method == verb:
                 return int(m.group(1))

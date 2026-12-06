@@ -1,5 +1,6 @@
 import { Archive, FolderTree, Pin, Sparkles, Trash2 } from 'lucide-react';
 import type { CatalogFacets, CatalogQuery, ReadinessColor } from '../api';
+import { InfoTip } from '../components/ui/InfoTip';
 import { cn } from '../lib/cn';
 import { READINESS_STYLE } from '../deck/ReadinessBadge';
 import { FORMAT_LABELS } from './sourceMeta';
@@ -74,10 +75,17 @@ export function CatalogSidebar({ facets, query, onChange }: Props) {
       )}
 
       <div className="space-y-1.5 border-t border-line-soft pt-3">
-        <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Geodesic Readiness</div>
+        <div className="flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+          <span>Geodesic Readiness</span>
+          <InfoTip title="Geodesic Readiness Colors" ariaLabel="Explain Geodesic Readiness filter">
+            <p><strong>RED:</strong> High Scrutiny (0.70–1.00) — novel/unverified claims; inspect first.</p>
+            <p><strong>AMBER:</strong> Bridge Frontier (0.45–0.69) · <strong>BLUE:</strong> Context &amp; Method (0.20–0.44) · <strong>GREEN:</strong> Assimilated / Mastered.</p>
+          </InfoTip>
+        </div>
         <div className="grid grid-cols-2 gap-1">
           {READINESS_KEYS.map((rk) => (
             <button key={rk} type="button" onClick={() => toggle('readiness', rk)}
+              title={`${rk} · ${READINESS_STYLE[rk].label}: ${READINESS_STYLE[rk].meaning}`}
               className={cn('flex items-center justify-between rounded border px-2 py-1 text-[11px] font-semibold',
                 query.readiness === rk ? READINESS_STYLE[rk].pill : 'border-line-soft bg-surface text-ink-soft')}>
               <span className="inline-flex items-center gap-1">

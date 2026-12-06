@@ -9,6 +9,7 @@ import { ConnectionsPage } from './pages/ConnectionsPage';
 import { ConsentPage } from './pages/ConsentPage';
 import { DeckPage } from './pages/DeckPage';
 import { DecksPage } from './pages/DecksPage';
+import { DocsPage } from './pages/DocsPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModelsPage } from './pages/ModelsPage';
 import { OAuthAppsPage } from './pages/OAuthAppsPage';
@@ -34,6 +35,13 @@ function LegacyInvite({ children }: { children: ReactNode }) {
 
 const admin = (page: ReactNode) => <RequireAdmin>{page}</RequireAdmin>;
 
+/** Serve `/docs` inside AppShell when signed in, or standalone for visitors on public shared links. */
+function DocsFrame() {
+  const { me } = useAuth();
+  if (me.auth && !me.user) return <DocsPage standalone />;
+  return <AppShell />;
+}
+
 // Page paths must not be API paths: the server answers /decks, /files, /me/… and /admin/settings itself.
 export function AppRoutes() {
   return (
@@ -44,6 +52,10 @@ export function AppRoutes() {
         <Route path="/connect/authorize" element={<ConsentPage />} />
         <Route path="/d/:deckId" element={<DeckPage shared />} />
         <Route path="/d/:deckId/present" element={<PresentPage shared />} />
+        <Route element={<DocsFrame />}>
+          <Route path="/docs" element={<DocsPage />} />
+          <Route path="/docs/*" element={<DocsPage />} />
+        </Route>
         <Route element={<RequireUser />}>
           <Route path="/deck/:deckId/present" element={<PresentPage />} />
           <Route element={<AppShell />}>

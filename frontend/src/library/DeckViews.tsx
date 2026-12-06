@@ -78,11 +78,11 @@ export function DeckGridView({ items, selected, onToggle, onEditMeta, onChanged,
                     ))}
                   </div>
                   <div className="flex items-center justify-between border-t border-line-soft pt-2 text-[11px] text-ink-muted">
-                    <span className="inline-flex items-center gap-2">
-                      <span className="inline-flex items-center gap-0.5"><Eye className="h-3 w-3" /> {deck.view_count}</span>
-                      <span className="inline-flex items-center gap-0.5"><History className="h-3 w-3" /> {deck.edit_count}</span>
+                    <span className="inline-flex items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1" title="Total views (including shared links)"><Eye className="h-3 w-3" /> {deck.view_count} views</span>
+                      <span className="inline-flex items-center gap-1" title="Saved slide/unit revisions"><History className="h-3 w-3" /> {deck.edit_count} edits</span>
                     </span>
-                    {deck.mastery_pct > 0 && <span className="font-semibold text-emerald-700">{deck.mastery_pct}% mastered</span>}
+                    {deck.mastery_pct > 0 && <span className="font-semibold text-emerald-700" title="Share of units marked GREEN or assimilated in Ledger">{deck.mastery_pct}% mastered</span>}
                   </div>
                 </div>
               </div>
@@ -157,7 +157,7 @@ export function DeckTableView({ items, selected, onToggle, onEditMeta, onChanged
                   <ReadinessMiniBar readiness={deck.readiness} />
                   <span className="mt-1 block font-mono text-[11px] text-emerald-700">{deck.mastery_pct}%</span>
                 </td>
-                <td className="px-3 py-2.5 font-mono text-ink-muted">{deck.view_count}v · {deck.edit_count}e</td>
+                <td className="px-3 py-2.5 font-mono text-ink-muted" title={`${deck.view_count} views · ${deck.edit_count} saved revisions`}>{deck.view_count} views · {deck.edit_count} edits</td>
                 <td className="px-3 py-2.5 text-right">
                   <div className="inline-flex items-center gap-1">
                     {selectable && (

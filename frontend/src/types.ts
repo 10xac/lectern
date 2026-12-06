@@ -465,3 +465,15 @@ export interface DeckHistoryView {
   stats: CatalogItem | null;
   revisions: DeckRevision[];
 }
+
+export interface DocSummary {
+  path: string;
+  title: string;
+  group: string;
+  summary: string;
+  featured?: boolean;
+}
+
+export interface DocDetail extends DocSummary {
+  markdown: string;
+}

@@ -173,9 +173,11 @@ class PgStore(Store):
 
     is_postgres = True
 
-    def __init__(self, dsn: str, *, min_size: int = 1, max_size: int = 8) -> None:
+    def __init__(self, dsn: str, *, min_size: int = 1, max_size: int | None = None) -> None:
+        env_max = max(4, int(os.environ.get("LECTERN_PG_POOL_MAX", "24")))
+        pool_max = max_size if max_size is not None else env_max
         self._dsn = dsn
-        self._pool = ConnectionPool(conninfo=dsn, min_size=min_size, max_size=max_size, open=True)
+        self._pool = ConnectionPool(conninfo=dsn, min_size=min_size, max_size=pool_max, open=True)
         self.has_pgvector = False
         with self.tx() as db:
             try:

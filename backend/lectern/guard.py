@@ -50,8 +50,9 @@ API = (
     "/me/",
     "/admin/",
     "/oauth/",
+    "/docs-library",
 )
-OPEN_API = ("/auth/login", "/auth/accept-invite", "/auth/me")
+OPEN_API = ("/auth/login", "/auth/accept-invite", "/auth/me", "/docs-library")
 
 
 def mcp_hosts(env: Mapping[str, str] | None = None) -> TransportSecuritySettings:
@@ -147,7 +148,7 @@ def identify(
     session = request.cookies.get(COOKIE, "")
     request.state.user = users.by_session(session)
     is_api = via_spa or path.startswith(API)
-    if not login or not is_api or path in OPEN_API:
+    if not login or not is_api or path in OPEN_API or path.startswith("/docs-library/"):
         return None  # the web app's own files (it shows the login form) and the open auth routes
     if request.state.user is None:
         if visitor_allowed(request, path, method):

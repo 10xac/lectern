@@ -173,18 +173,27 @@ class CatalogMutationsMixin:
         return {"action": action, "affected": affected}
 
     def record_telemetry(self, deck_id: int, *, kind: str = "view", seconds: float = 0.0) -> dict[str, Any]:
-        if self.store.get_deck(deck_id) is None:
-            raise FileError(404, f"no deck {deck_id}")
-        self.sync_deck(deck_id)
+        """O(1) single-statement telemetry counter update (no slide/vector re-indexing on hot reads)."""
         now = time.time()
         add_views = 1 if kind == "view" else 0
         add_sec = max(0.0, min(600.0, float(seconds)))
         with self.store.tx() as db:
-            db.execute(
+            cur = db.execute(
                 "UPDATE deck_catalog SET view_count = view_count + ?,"
                 " study_seconds = study_seconds + ?, last_viewed_at = ? WHERE deck_id = ?",
                 (add_views, add_sec, now, deck_id),
             )
+            updated = cur.rowcount
+        if not updated:
+            if self.store.get_deck(deck_id) is None:
+                raise FileError(404, f"no deck {deck_id}")
+            self.sync_deck(deck_id)
+            with self.store.tx() as db:
+                db.execute(
+                    "UPDATE deck_catalog SET view_count = view_count + ?,"
+                    " study_seconds = study_seconds + ?, last_viewed_at = ? WHERE deck_id = ?",
+                    (add_views, add_sec, now, deck_id),
+                )
         item = self.get_item(deck_id)
         assert item is not None
         return item

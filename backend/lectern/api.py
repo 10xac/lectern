@@ -40,6 +40,7 @@ from lectern.catalog.routes import add_catalog_routes
 from lectern.deck_routes import add_deck_routes
 from lectern.dna import DNA
 from lectern.dna.routes import add_dna_routes
+from lectern.docs_routes import add_docs_routes
 from lectern.files import Files
 from lectern.http import Http
 from lectern.hub import Hub
@@ -171,6 +172,7 @@ def create_app(*args: Any, **kwargs: Any) -> FastAPI:
 
     app.mount("/mcp", mcp_app)
     add_catalog_routes(app, hub)
+    add_docs_routes(app)
 
     @app.post("/decks", status_code=201)
     def upload_deck(file: UploadFile) -> DeckOut:

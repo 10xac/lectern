@@ -83,9 +83,17 @@ describe('KaTeX math, geodesic readiness colors, media embeds & library navigato
     vi.mocked(api.getDeck).mockResolvedValue(structuredClone(RICH_DECK));
     renderApp('/deck/42');
 
-    // Clean title (legacy "[RED · Scrutiny 0.86]" stripped) + semantic readiness pill
+    // Clean title (legacy "[RED · Scrutiny 0.86]" stripped) + explicit Scrutiny label + tooltip popover
     expect(await screen.findByRole('heading', { name: 'Section 3: Affine Formulation' })).toBeTruthy();
     expect(screen.getAllByText(/High Scrutiny/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Scrutiny 0\.86/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText('Explain RED readiness and scrutiny score'));
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+
+    // Open contextual Guide drawer from DeckBar
+    fireEvent.click(screen.getAllByRole('button', { name: /Guide/i })[0]);
+    expect(screen.getByRole('dialog', { name: 'Lectern Metrics and Workspace Guide' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     // KaTeX DOM nodes rendered for both inline $b_u \neq 0$ and display equation
     expect(document.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(2);
@@ -129,5 +137,12 @@ describe('KaTeX math, geodesic readiness colors, media embeds & library navigato
     fireEvent.change(screen.getByLabelText('Search target'), { target: { value: 'units' } });
     expect(await screen.findByText(/pgvector_hnsw\+rrf/)).toBeTruthy();
     expect(screen.getByText('Section 3: Affine Formulation')).toBeTruthy();
+  });
+
+  it('mounts the /docs Documentation Library with KaTeX and callouts', async () => {
+    renderApp('/docs');
+    expect(await screen.findByRole('heading', { name: /Lectern Documentation & Metrics Guide/i })).toBeTruthy();
+    expect(await screen.findByText(/RED means high attention leverage/i)).toBeTruthy();
+    expect(document.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(1);
   });
 });

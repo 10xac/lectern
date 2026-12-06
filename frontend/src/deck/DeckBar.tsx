@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, History, Plus, Presentation, Share2 } from 'lucide-react';
+import { ArrowLeft, CircleHelp, Download, History, Plus, Presentation, Share2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BASE, type Deck } from '../api';
 import { Button } from '../components/ui/Button';
@@ -15,10 +15,11 @@ interface Props {
   onShare?: () => void;
   onInfluence?: () => void;
   onHistory?: () => void;
+  onGuide?: () => void;
 }
 
-/** The deck's own top bar: title and visibility; Download original, Share, History, Present and + Influence. */
-export function DeckBar({ deck, presentTo, back, canDownload, onShare, onInfluence, onHistory }: Props) {
+/** The deck's own top bar: title and visibility; Guide, Download original, Share, History, Present and + Influence. */
+export function DeckBar({ deck, presentTo, back, canDownload, onShare, onInfluence, onHistory, onGuide }: Props) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft bg-surface px-4 py-3">
       {back && (
@@ -31,6 +32,7 @@ export function DeckBar({ deck, presentTo, back, canDownload, onShare, onInfluen
       <span className="text-xs text-ink-muted">{deck.slides.length} slides</span>
       <span className="flex-1" />
       <div className="flex flex-wrap gap-2">
+        {onGuide && <Button variant="ghost" onClick={onGuide}><CircleHelp className="h-4 w-4 text-brand" aria-hidden /> Guide</Button>}
         {canDownload && deck.file_id && (
           <a href={`${BASE}/decks/${deck.id}/original`} download className={buttonStyles()}><Download className="h-4 w-4" aria-hidden /> Download original</a>
         )}

@@ -1,8 +1,10 @@
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { BookOpen, CircleHelp, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
+import { HelpDrawer } from '../components/ui/HelpDrawer';
 import { Drawer } from '../components/ui/Overlay';
+import { buttonStyles } from '../components/ui/styles';
 import { cn } from '../lib/cn';
 import { AccountMenu } from './AccountMenu';
 import { Logo } from './Logo';
@@ -12,6 +14,7 @@ import { SideNav } from './SideNav';
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   return (
     <div className="flex min-h-screen flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
@@ -26,6 +29,12 @@ export function AppShell() {
         </Link>
         <span className="hidden text-sm text-ink-muted lg:inline">every slide gets its own agent</span>
         <span className="flex-1" />
+        <Link to="/docs" className={cn(buttonStyles({ variant: 'ghost', size: 'sm' }), 'hidden sm:inline-flex')}>
+          <BookOpen className="h-4 w-4 text-brand" aria-hidden /> Docs
+        </Link>
+        <Button variant="ghost" size="sm" onClick={() => setGuideOpen(true)}>
+          <CircleHelp className="h-4 w-4 text-brand" aria-hidden /> Guide
+        </Button>
         <AccountMenu />
       </header>
       <div className="flex flex-1">
@@ -58,6 +67,7 @@ export function AppShell() {
           </div>
         </Drawer>
       )}
+      {guideOpen && <HelpDrawer onClose={() => setGuideOpen(false)} />}
     </div>
   );
 }

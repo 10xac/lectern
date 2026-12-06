@@ -16,6 +16,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.18 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY docs docs
 COPY backend/lectern backend/lectern
 # EXTRAS=s3 adds boto3 for an S3 or S3-compatible blob store.
 ARG EXTRAS=""

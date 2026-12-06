@@ -2,9 +2,10 @@
 // in production the same server serves the app and maps /api/* itself.
 import type {
   AccessToken, Attachment, BulkDeckAction, CatalogItem, CatalogQuery, CatalogResponse, ConsentView,
-  Connection, Deck, DeckHistoryView, DeckSummary, DnaGraph, Influence, InfluenceIn, Job, JobEvent,
-  LedgerEvent, LedgerView, LifecycleState, Me, ModelSettings, OAuthClient, Reconciled, Sharing, Slide,
-  SlideChange, StoredFile, ThreadMessage, Trace, UnitSearchResponse, User, VerdictIn, Visibility,
+  Connection, Deck, DeckHistoryView, DeckSummary, DnaGraph, DocDetail, DocSummary, Influence, InfluenceIn,
+  Job, JobEvent, LedgerEvent, LedgerView, LifecycleState, Me, ModelSettings, OAuthClient, Reconciled,
+  Sharing, Slide, SlideChange, StoredFile, ThreadMessage, Trace, UnitSearchResponse, User, VerdictIn,
+  Visibility,
 } from './types';
 
 export type * from './types';
@@ -167,4 +168,7 @@ export const api = {
   consent: (txn: string) => call<ConsentView>(`/oauth/txn?txn=${encodeURIComponent(txn)}`),
   completeConsent: (txn: string, approve: boolean) =>
     send<{ redirect_to: string }>('POST', '/oauth/complete', { txn, approve }),
+  docsIndex: () => call<{ items: DocSummary[] }>('/docs-library'),
+  docFile: (docPath: string) =>
+    call<DocDetail>(`/docs-library/${docPath.split('/').map(encodeURIComponent).join('/')}`),
 };

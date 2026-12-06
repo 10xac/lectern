@@ -1,4 +1,4 @@
-import { FileStack, KeyRound, Plug, Settings2, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { BookOpen, FileStack, KeyRound, Plug, Settings2, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   to: string;
@@ -14,7 +14,13 @@ export interface NavGroup {
 
 /** The sider's groups. Page paths must not clash with the API's (the server answers /decks itself). */
 export const NAV: NavGroup[] = [
-  { label: 'Decks', items: [{ to: '/', label: 'Decks', icon: FileStack }] },
+  {
+    label: 'Decks',
+    items: [
+      { to: '/', label: 'Decks', icon: FileStack },
+      { to: '/docs', label: 'Docs & Guide', icon: BookOpen },
+    ],
+  },
   { label: 'People', items: [{ to: '/people/users', label: 'Users', icon: Users, admin: true }] },
   {
     label: 'Connect',

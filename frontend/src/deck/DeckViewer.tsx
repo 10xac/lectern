@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, GripVertical, NotebookPen, Plus, X } from 'l
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { api, type Deck, type Visibility } from '../api';
 import { Button } from '../components/ui/Button';
+import { HelpDrawer } from '../components/ui/HelpDrawer';
 import { useSlideChat } from '../hooks/useSlideChat';
 import { cn } from '../lib/cn';
 import { AuthorData } from './AuthorData';
@@ -89,6 +90,7 @@ export function DeckViewer(props: ViewerProps) {
   const deckChat = useSlideChat(deck.id, null);
   const [share, setShare] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [bulkNotes, setBulkNotes] = useState(false);
   const [sideWidth, setSideWidth] = useState(readSideWidth);
@@ -108,7 +110,7 @@ export function DeckViewer(props: ViewerProps) {
   return (
     <div className="flex flex-col lg:h-[calc(100vh-64px)]">
       <DeckBar deck={deck} presentTo={`${base}/${deck.id}/present?slide=${slide.n}`} back={base === '/deck' ? '/' : undefined} canDownload={canEdit}
-        onHistory={() => setHistoryOpen(true)} onShare={canEdit ? () => setShare(true) : undefined} onInfluence={canEdit ? () => void view.dna.open() : undefined} />
+        onGuide={() => setGuideOpen(true)} onHistory={() => setHistoryOpen(true)} onShare={canEdit ? () => setShare(true) : undefined} onInfluence={canEdit ? () => void view.dna.open() : undefined} />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside className="shrink-0 border-b border-line-soft bg-surface lg:w-56 lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-60">
           {canEdit && view.selected.length > 0 && (
@@ -142,6 +144,7 @@ export function DeckViewer(props: ViewerProps) {
       </div>
       {canEdit && <SlideActionDialogs actions={actions} />}
       {historyOpen && <HistoryDrawer deckId={deck.id} canEdit={canEdit} onRestored={props.reload} onClose={() => setHistoryOpen(false)} />}
+      {guideOpen && <HelpDrawer onClose={() => setGuideOpen(false)} />}
       <Overlays {...props} view={view} slideN={slide.n} share={share} setShare={setShare} bulkNotes={bulkNotes} setBulkNotes={setBulkNotes} />
     </div>
   );

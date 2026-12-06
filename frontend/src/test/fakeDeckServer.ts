@@ -40,5 +40,21 @@ export function fakeDeckServer() {
   vi.mocked(api.deckFiles).mockResolvedValue([]);
   vi.mocked(api.recordTelemetry).mockResolvedValue(undefined as never);
   vi.mocked(api.deckHistory).mockResolvedValue({ stats: null, revisions: [] });
+  vi.mocked(api.docsIndex).mockResolvedValue({
+    items: [{
+      path: 'user-guide-and-metrics.md',
+      title: 'Lectern User Guide & Metrics',
+      group: 'Guides & Concepts',
+      summary: 'Explains RED/AMBER/BLUE/GREEN readiness colors and Scrutiny scores.',
+      featured: true,
+    }],
+  });
+  vi.mocked(api.docFile).mockResolvedValue({
+    path: 'user-guide-and-metrics.md',
+    title: 'Lectern User Guide & Metrics',
+    group: 'Guides & Concepts',
+    summary: 'Explains RED/AMBER/BLUE/GREEN readiness colors and Scrutiny scores.',
+    markdown: '# Lectern User Guide & Metrics\n\n$$\\text{Scrutiny}(u,x) \\in [0,1]$$\n\n> [!IMPORTANT]\n> RED means high attention leverage.',
+  });
   return { threads, watchers, state, finish };
 }

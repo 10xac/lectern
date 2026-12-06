@@ -93,4 +93,8 @@ def add_deck_routes(app: FastAPI, hub: Hub) -> None:
         if not MEDIA_NAME.match(name):
             raise FileError(404, "no such picture")
         file, data = hub.files.read(f"uploads/{deck_id}/media/{name}")
-        return Response(data, media_type=file.mime, headers={"Cache-Control": "private, max-age=86400"})
+        return Response(
+            data,
+            media_type=file.mime,
+            headers={"Cache-Control": "public, max-age=86400, immutable"},
+        )
