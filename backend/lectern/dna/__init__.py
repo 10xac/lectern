@@ -195,7 +195,7 @@ class DNA:
     def history(self, influence_id: str) -> list[dict[str, Any]]:
         with self.store.tx() as db:
             rows = db.execute(
-                "SELECT at, data FROM influence_history WHERE influence_id = ? ORDER BY rowid",
+                "SELECT at, data FROM influence_history WHERE influence_id = ? ORDER BY at",
                 (influence_id,),
             ).fetchall()
         return [{"at": r["at"], "data": json.loads(r["data"])} for r in rows]

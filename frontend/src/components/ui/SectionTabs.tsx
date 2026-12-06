@@ -29,7 +29,7 @@ export function SectionTabs<K extends string>({ tabs, value, onChange, label, cl
     row.current?.querySelector<HTMLElement>(`[data-key="${next.key}"]`)?.focus();
   };
   return (
-    <div ref={row} role="tablist" aria-label={label} onKeyDown={onKey} className={cn('flex gap-6 border-b border-line-soft', className)}>
+    <div ref={row} role="tablist" aria-label={label} onKeyDown={onKey} className={cn('flex gap-3 overflow-x-auto border-b border-line-soft sm:gap-6', className)}>
       {tabs.map((t) => (
         <button
           key={t.key}

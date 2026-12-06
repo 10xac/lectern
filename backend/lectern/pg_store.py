@@ -29,6 +29,7 @@ _INSERT_SERIAL_RE = re.compile(
     r"^\s*INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)", re.IGNORECASE | re.DOTALL
 )
 _IS_PARAM_RE = re.compile(r"\bIS\s+\?", re.IGNORECASE)
+_ORDER_ROWID_RE = re.compile(r"\bORDER\s+BY\s+rowid\b", re.IGNORECASE)
 
 
 class PgRow(dict[str, Any]):
@@ -116,6 +117,7 @@ def translate_query(sql: str, params: Sequence[Any]) -> tuple[str, tuple[Any, ..
             False,
         )
     pg_sql = _IS_PARAM_RE.sub("IS NOT DISTINCT FROM ?", sql)
+    pg_sql = _ORDER_ROWID_RE.sub("ORDER BY ctid", pg_sql)
     pg_sql = _replace_qmarks(pg_sql)
     wants_id = False
     if (im := _INSERT_SERIAL_RE.match(pg_sql)) and "RETURNING" not in pg_sql.upper():

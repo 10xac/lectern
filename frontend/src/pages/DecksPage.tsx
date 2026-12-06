@@ -99,7 +99,7 @@ export function DecksPage() {
   const [query, setQuery] = useState<CatalogQuery>({ lifecycle: 'active', sort: 'recent', page: 1, page_size: 24 });
   const [searchScope, setSearchScope] = useState<'decks' | 'units'>('decks');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window === 'undefined' ? true : window.innerWidth >= 1024));
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [unitRes, setUnitRes] = useState<UnitSearchResponse | null>(null);
   const [selected, setSelected] = useState<number[]>([]);

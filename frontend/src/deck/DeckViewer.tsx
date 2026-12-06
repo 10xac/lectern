@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, GripVertical, NotebookPen, Plus, X } from 'lucide-react';
+import { Bot, ChevronLeft, ChevronRight, GripVertical, Layers, MessageSquare, NotebookPen, Plus, X } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { api, type Deck, type Visibility } from '../api';
 import { Button } from '../components/ui/Button';
@@ -24,6 +24,7 @@ const SIDE_MIN = 280;
 const SIDE_MAX = 820;
 const SIDE_DEFAULT = 420;
 const SIDE_KEY = 'lectern.sidePanelWidth';
+type MobilePane = 'content' | 'slides' | 'panel';
 
 function readSideWidth(): number {
   try {
@@ -67,21 +68,49 @@ function ResizeHandle({ width, onChange, onDragState }: {
   );
 }
 
+function MobileWorkspaceSwitcher({ pane, onPane, slideN, total, busyCount, onPrev, onNext }: {
+  pane: MobilePane; onPane: (p: MobilePane) => void; slideN: number; total: number;
+  busyCount: number; onPrev: () => void; onNext: () => void;
+}) {
+  const pill = (active: boolean) => cn(
+    'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+    active ? 'bg-brand text-white shadow-sm' : 'text-ink-soft hover:bg-surface-hover',
+  );
+  return (
+    <div className="sticky top-0 z-20 flex items-center gap-1.5 border-b border-line-soft bg-surface px-3 py-2 lg:hidden" role="navigation" aria-label="Mobile workspace view">
+      <div className="flex flex-1 rounded-lg border border-line-soft bg-surface-sunken p-0.5">
+        <button type="button" onClick={() => onPane('content')} className={pill(pane === 'content')}>
+          Unit {slideN}/{total}
+        </button>
+        <button type="button" onClick={() => onPane('slides')} className={pill(pane === 'slides')}>
+          <Layers className="h-3.5 w-3.5" aria-hidden /> All ({total})
+        </button>
+        <button type="button" onClick={() => onPane('panel')} className={pill(pane === 'panel')}>
+          <Bot className="h-3.5 w-3.5" aria-hidden /> Chat &amp; DNA
+          {busyCount > 0 && <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" aria-hidden />}
+        </button>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <Button variant="ghost" size="icon" aria-label="Previous unit" disabled={slideN <= 1} onClick={onPrev}><ChevronLeft className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Next unit" disabled={slideN >= total} onClick={onNext}><ChevronRight className="h-4 w-4" /></Button>
+      </div>
+    </div>
+  );
+}
+
 export interface ViewerProps {
   deck: Deck;
-  /** "/deck" inside the app, "/d" for a shared link. */
   base: string;
   canEdit: boolean;
   admin: boolean;
   author?: string;
   editSlide: EditSlide;
   reload: () => void;
-  /** Replace the deck (after a change that returns the whole deck, e.g. a move). */
   setDeck: (deck: Deck) => void;
   onVisibility: (v: Visibility) => void;
 }
 
-/** One deck: the slide rail, the slide with its notes, and the Ask / Ask the deck / DNA panel. */
+/** One deck: responsive mobile switcher (`< lg`) and 3-pane resizable split (`lg+`). */
 export function DeckViewer(props: ViewerProps) {
   const { deck, base, canEdit } = props;
   const view = useDeckView(deck);
@@ -93,8 +122,10 @@ export function DeckViewer(props: ViewerProps) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [bulkNotes, setBulkNotes] = useState(false);
+  const [mobilePane, setMobilePane] = useState<MobilePane>('content');
   const [sideWidth, setSideWidth] = useState(readSideWidth);
   const [dragging, setDragging] = useState(false);
+
   useEffect(() => {
     void api.recordTelemetry?.(deck.id, { kind: 'view', seconds: 0 })?.catch?.(() => undefined);
     const id = window.setInterval(() => {
@@ -104,26 +135,34 @@ export function DeckViewer(props: ViewerProps) {
     }, 30_000);
     return () => window.clearInterval(id);
   }, [deck.id]);
+
   const slide = deck.slides.find((s) => s.n === view.current) ?? deck.slides[0];
   const edit = canEdit ? props.editSlide : undefined;
   if (!slide) return <p className="p-8 text-ink-muted">This deck has no slides.</p>;
+  const busyJobs = slideChat.jobs.length + deckChat.jobs.length;
+
   return (
     <div className="flex flex-col lg:h-[calc(100vh-64px)]">
       <DeckBar deck={deck} presentTo={`${base}/${deck.id}/present?slide=${slide.n}`} back={base === '/deck' ? '/' : undefined} canDownload={canEdit}
         onGuide={() => setGuideOpen(true)} onHistory={() => setHistoryOpen(true)} onShare={canEdit ? () => setShare(true) : undefined} onInfluence={canEdit ? () => void view.dna.open() : undefined} />
+      <MobileWorkspaceSwitcher pane={mobilePane} onPane={setMobilePane} slideN={slide.n} total={deck.slides.length}
+        busyCount={busyJobs} onPrev={() => view.go(slide.n - 1)} onNext={() => view.go(slide.n + 1)} />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className="shrink-0 border-b border-line-soft bg-surface lg:w-56 lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-60">
+        <aside className={cn('shrink-0 border-b border-line-soft bg-surface lg:w-56 lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-60',
+          mobilePane !== 'slides' && 'max-lg:hidden')}>
           {canEdit && view.selected.length > 0 && (
             <SelectionBar count={view.selected.length} onInfluence={() => void view.dna.open(undefined, view.selected)} onNotes={() => setBulkNotes(true)} onClear={() => view.setSelected([])} />
           )}
-          <SlideRail slides={deck.slides} shell={deck.shell} current={slide.n} onSelect={view.go} selected={view.selected} onToggle={view.toggle}
-            selectable={canEdit} actions={canEdit ? actions : undefined} />
+          <SlideRail slides={deck.slides} shell={deck.shell} current={slide.n}
+            onSelect={(n) => { view.go(n); setMobilePane('content'); }}
+            selected={view.selected} onToggle={view.toggle} selectable={canEdit} actions={canEdit ? actions : undefined} />
         </aside>
-        <div className={cn('min-w-0 flex-1 overflow-y-auto bg-surface-muted p-4 lg:p-6', dragging && 'pointer-events-none select-none')}>
-          <div className="mx-auto max-w-5xl space-y-4">
+        <div className={cn('relative min-w-0 flex-1 overflow-y-auto bg-surface-muted p-3 sm:p-4 lg:p-6',
+          dragging && 'pointer-events-none select-none', mobilePane !== 'content' && 'max-lg:hidden')}>
+          <div className="mx-auto max-w-5xl space-y-4 pb-16 lg:pb-0">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1"><SlideTitle key={slide.n} slide={slide} edit={edit} /></div>
-              <div className="flex shrink-0 items-center gap-1 pt-0.5">
+              <div className="hidden shrink-0 items-center gap-1 pt-0.5 lg:flex">
                 <Button variant="ghost" size="icon" aria-label="Previous slide" disabled={slide.n <= 1} onClick={() => view.go(slide.n - 1)}><ChevronLeft className="h-4 w-4" aria-hidden /></Button>
                 <span className="text-sm tabular-nums text-ink-muted" aria-live="polite">{slide.n} / {deck.slides.length}</span>
                 <Button variant="ghost" size="icon" aria-label="Next slide" disabled={slide.n >= deck.slides.length} onClick={() => view.go(slide.n + 1)}><ChevronRight className="h-4 w-4" aria-hidden /></Button>
@@ -133,12 +172,19 @@ export function DeckViewer(props: ViewerProps) {
             <NotesPanel key={slide.n} slide={slide} edit={edit} open={notesOpen} onToggle={() => setNotesOpen((o) => !o)} />
             <AuthorData deck={deck} highlight={view.highlight} canEdit={canEdit} onDone={props.reload} />
           </div>
+          <button type="button" aria-label="Open slide chat" onClick={() => { view.setTab('ask'); setMobilePane('panel'); }}
+            className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2.5 text-xs font-semibold text-white shadow-lg hover:bg-brand-hover lg:hidden">
+            <MessageSquare className="h-4 w-4" aria-hidden /> Chat · Slide {slide.n}
+          </button>
         </div>
         <ResizeHandle width={sideWidth} onChange={setSideWidth} onDragState={setDragging} />
         <aside style={{ '--side-w': `${sideWidth}px` } as CSSProperties}
-          className="flex min-h-[560px] shrink-0 flex-col border-t border-line-soft bg-surface lg:min-h-0 lg:w-[var(--side-w)] lg:border-t-0">
-          <SidePanel deckId={deck.id} slide={slide.n} tab={view.tab} onTab={view.setTab} onJump={view.jump} onTrace={view.setTraceId}
-            onOpenInfluence={(id) => void view.dna.open(id)} dnaVersion={view.dna.version} admin={props.admin} canEdit={canEdit}
+          className={cn('flex shrink-0 flex-col bg-surface max-lg:h-[calc(100dvh-168px)] lg:min-h-0 lg:w-[var(--side-w)]',
+            mobilePane !== 'panel' && 'max-lg:hidden')}>
+          <SidePanel deckId={deck.id} slide={slide.n} tab={view.tab} onTab={view.setTab}
+            onJump={(cit) => { view.jump(cit); setMobilePane('content'); }}
+            onTrace={view.setTraceId} onOpenInfluence={(id) => void view.dna.open(id)}
+            dnaVersion={view.dna.version} admin={props.admin} canEdit={canEdit}
             highlightLedger={view.highlightLedger} slideChat={slideChat} deckChat={deckChat} />
         </aside>
       </div>

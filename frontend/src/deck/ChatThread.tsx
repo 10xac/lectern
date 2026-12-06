@@ -73,11 +73,13 @@ export function ChatThread({ chat, slide, onJump, onTrace }: Props) {
         <ul className="flex flex-col gap-3">{messages.map((m, i) => <Bubble key={i} m={m} onJump={onJump} onTrace={onTrace} />)}</ul>
         <JobLanes jobs={jobs} />
       </div>
-      <form onSubmit={submit} className="flex items-end gap-2 border-t border-line-soft p-3">
-        <TextArea aria-label="Question" compact rows={1} className="max-h-40 flex-1" placeholder={slide === null ? 'Ask about the whole deck…' : 'What does this slide mean?'}
+      <form onSubmit={submit} className="flex shrink-0 items-end gap-2 border-t border-line-soft bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <TextArea aria-label="Question" compact rows={1} enterKeyHint="send"
+          className="max-h-36 flex-1 text-base sm:text-sm"
+          placeholder={slide === null ? 'Ask about the whole deck…' : 'What does this slide mean?'}
           value={draft} onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-        <Button type="submit" variant="primary" aria-label="Ask" disabled={!draft.trim()}><Send className="h-4 w-4" aria-hidden /> Ask</Button>
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+        <Button type="submit" variant="primary" aria-label="Ask" className="min-h-9 px-3" disabled={!draft.trim()}><Send className="h-4 w-4" aria-hidden /> Ask</Button>
       </form>
     </section>
   );

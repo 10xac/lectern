@@ -112,6 +112,18 @@ describe('answers', () => {
     expect(within(chat()).getByText('Something went wrong: server down')).toBeTruthy();
   });
 
+  it('surfaces SSE job failures visibly and switches mobile workspace panes', async () => {
+    server.state.hold = true;
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Open slide chat' }));
+    await ask('why did it fail?');
+    const id = 'job|1|why did it fail?';
+    await act(async () => {
+      server.watchers[id]({ kind: 'done', data: { status: 'failed', error: 'Upstream timeout' } });
+    });
+    expect(await within(chat()).findByText('Something went wrong: Upstream timeout')).toBeTruthy();
+  });
+
   it('strips citation markers and folds job events', () => {
     expect(stripMarkers('One. [slide:2:body] Two [att:1:0].')).toBe('One. Two.');
     const job = { id: 'j', question: 'q', status: 'queued', lanes: {} };

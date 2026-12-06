@@ -138,6 +138,26 @@ def test_catalog_facets_hybrid_unit_search_bulk_ops_and_revision_restore() -> No
 
 
 def test_sqlite_to_pgstore_migration_and_pgvector_hybrid_search(tmp_path: Path) -> None:
+    from lectern.pg_store import translate_query
+
+    pg_sql, _, _ = translate_query("SELECT data FROM influences WHERE deck_id = ? ORDER BY rowid", (4,))
+    assert "ORDER BY ctid" in pg_sql
+
+    # Legacy v0.1 string `slides.agent` values must coerce cleanly to None on load
+    leg_store = Store()
+    with leg_store.tx() as db:
+        leg_id = int(
+            db.execute("INSERT INTO decks (title, source, outline) VALUES ('Legacy', 'html', '')").lastrowid
+            or 0
+        )
+        db.execute(
+            "INSERT INTO slides (deck_id, n, title, body, notes, html, agent)"
+            " VALUES (?, 1, 'S1', 'B', '', '', ?)",
+            (leg_id, '"Claude (claude-opus-5-5)"'),
+        )
+    loaded_leg = leg_store.get_deck(leg_id)
+    assert loaded_leg is not None and loaded_leg.slides[0].agent is None
+
     import psycopg
 
     dsn = "postgresql://postgres:postgres@127.0.0.1:55999/postgres"

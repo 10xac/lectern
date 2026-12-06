@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -163,8 +164,10 @@ class JobManager:
             self.end(job, "cancelled", None, sources, ["cancelled"])
             return
         except Exception as exc:  # the job fails, the process does not
-            self.rows.set_status(job.id, "failed", error=f"{type(exc).__name__}: {exc}")
-            self.emit(job.id, "done", {"status": "failed"})
+            err_msg = f"{type(exc).__name__}: {exc}"
+            logging.getLogger("lectern").exception("job %s failed", job.id)
+            self.rows.set_status(job.id, "failed", error=err_msg)
+            self.emit(job.id, "done", {"status": "failed", "error": err_msg})
             return
         finally:
             self.tasks.pop(job.id, None)

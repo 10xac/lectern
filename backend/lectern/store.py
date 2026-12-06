@@ -87,6 +87,11 @@ def loads(value: str | None) -> Any:
     return None if value is None else json.loads(value)
 
 
+def loads_dict(value: str | None) -> dict[str, Any] | None:
+    parsed = loads(value)
+    return parsed if isinstance(parsed, dict) else None
+
+
 class Store:
     """The only place that speaks SQL (SQLite by default; ``PgStore`` for PostgreSQL + pgvector)."""
 
@@ -228,13 +233,13 @@ class Store:
             title=row["title"],
             source=row["source"],
             persona=row["persona"],
-            agent=loads(row["agent"]),
+            agent=loads_dict(row["agent"]),
             file_id=row["file_id"],
             folder=row["folder"],
             visibility=row["visibility"] or "private",
             outline=row["outline"],
             shell=row["shell"],
-            meta=loads(row["meta"]),
+            meta=loads_dict(row["meta"]),
             slides=[
                 Slide(
                     n=s["n"],
@@ -243,9 +248,9 @@ class Store:
                     body=s["body"],
                     notes=s["notes"],
                     html=s["html"],
-                    spec=loads(s["spec"]),
+                    spec=loads_dict(s["spec"]) or {},
                     persona=s["persona"],
-                    agent=loads(s["agent"]),
+                    agent=loads_dict(s["agent"]),
                     file_id=s["file_id"],
                     ref=s["ref"],
                 )

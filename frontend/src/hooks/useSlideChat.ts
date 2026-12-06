@@ -84,7 +84,15 @@ export function useSlideChat(deckId: number, slide: number | null) {
         // `deckId` and `slide` are this call's: the answer goes to the thread it was asked on.
         api.watchJob(job.id, (event) => {
           update((j) => (event.kind === 'done' ? null : applyEvent(j, event)));
-          if (event.kind === 'done') void reload(deckId, slide);
+          if (event.kind === 'done') {
+            void reload(deckId, slide).then(() => {
+              if (event.data.status === 'failed') {
+                const detail = typeof event.data.error === 'string' && event.data.error ? event.data.error : 'Question failed on the server';
+                const errBubble: Message = { role: 'agent', text: `Something went wrong: ${detail}`, failed: true };
+                setThreads((prev) => ({ ...prev, [k]: [...(prev[k] ?? []), errBubble] }));
+              }
+            });
+          }
         });
       } catch (e) {
         const failed: Message = { role: 'agent', text: `Something went wrong: ${(e as Error).message}`, failed: true };
