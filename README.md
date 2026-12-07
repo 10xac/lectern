@@ -97,15 +97,15 @@ rename and delete decks; log the DNA (`add_influence(s)`); share a deck and ask 
 ## How it works
 
 ```
-upload ─▶ ingest graph: detect → parse → normalise → index → persist ─▶ SQLite
+upload ─▶ ingest graph: detect → parse → normalise → index → persist ─▶ PostgreSQL 17 + pgvector (or SQLite offline)
 ask    ─▶ answer graph: gate → route → assemble → answer → cite → persist ─▶ {answer, citations, agent, trace_id}
 ```
 
 | Piece | Where |
 |---|---|
 | Data model (Deck, Slide, Answer, Citation …) | `backend/lectern/models.py` |
-| Storage (stdlib `sqlite3`) | `backend/lectern/store.py` |
-| BM25 search, always scoped to one deck | `backend/lectern/search.py` |
+| Storage (`PgStore` PostgreSQL 17 + `pgvector`, or `sqlite3` offline/tests) | `backend/lectern/pg_store.py`, `store.py`, `migrate_pg.py` |
+| Hybrid `tsvector` + `pgvector` HNSW RRF catalog & deck BM25 search | `backend/lectern/catalog/`, `backend/lectern/search.py` |
 | Format adapters | `backend/lectern/ingest/` |
 | The graph: state, templates, runner, nodes | `backend/lectern/graph/` |
 | Slide agents and the deck agent | `backend/lectern/agents.py` |
@@ -164,7 +164,7 @@ admin pages), tests ≤ 3,600; no file over 300 lines and no function over 60.
 - `docs/adding-an-adapter.md`: support a new deck format
 - `docs/agents.md`, `docs/confidence.md`, `docs/dna.md`: v0.2's agents, confidence and DNA
 - `docs/specs/`: the v0.2 spec and the decisions taken while building it
-- `deploy/README.md`: run it behind nginx with Docker (one container, login, rate limits, backups)
+- `docs/deployment-and-operations.md` and `deploy/README.md`: PostgreSQL 17 + `pgvector` deployment, GitHub Actions secrets, `release-please` prod workflow, and backups
 - `docs/glossary.md`: the words used in the code
 - `CONTRIBUTING.md`: how to propose a change
 

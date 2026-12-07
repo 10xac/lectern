@@ -1,7 +1,10 @@
 # Architecture
 
 lectern has three parts: ingest turns a file into a deck, agents answer questions about slides,
-and a web app shows both. One SQLite file holds everything.
+and a web app shows both. Production and dev deployments run on **PostgreSQL 17 + `pgvector`**
+(`PgStore` with `tsvector` GIN + `vector(1024)` HNSW hybrid RRF search and automatic first-boot
+SQLite migration), while offline CLI runs and unit tests use an in-memory/local SQLite `Store`
+behind the identical interface.
 
 ```
           ┌──────────── frontend (React) ────────────┐
@@ -18,7 +21,8 @@ and a web app shows both. One SQLite file holds everything.
           │        │                     │            │
           │  ingest/ adapters    agents.py, search.py │
           │                      providers/           │
-          │             store.py (sqlite3)            │
+          │   pg_store.py (PostgreSQL + pgvector) /   │
+          │   store.py (sqlite3 offline & tests)      │
           └───────────────────────────────────────────┘
 ```
 
@@ -42,10 +46,14 @@ and a web app shows both. One SQLite file holds everything.
    writes the trace.
 4. The API returns `{answer, citations, agent: "slide-2", trace_id}` and the chat shows chips.
 
-## Storage (`store.py`)
+## Storage (`pg_store.py`, `store.py`, `migrate_pg.py`)
 
-Tables: `decks`, `slides`, `attachments`, `chunks`, `traces`, `trace_steps`. One connection
-behind a lock (FastAPI runs routes on a thread pool). All content reads take a `deck_id`.
+Tables: `decks`, `slides`, `attachments`, `chunks`, `traces`, `trace_steps`, `deck_catalog`,
+`unit_index` (`tsvector` + `vector(1024)` HNSW), `ledger_events`, `influences`, `files`, `jobs`,
+`slide_messages`, `users`, `settings`. When `LECTERN_DATABASE_URL=postgresql://...` is set,
+`open_store()` opens a pooled `PgStore` (`psycopg_pool.ConnectionPool`, `max_size=24`) and
+automatically migrates any legacy `/data/lectern.db` on first start; otherwise it uses stdlib
+`sqlite3` behind a lock. All content reads take a `deck_id`.
 
 ## Frontend
 

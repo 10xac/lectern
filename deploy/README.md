@@ -1,12 +1,15 @@
 # Deploying lectern
 
-One container serves the web app and the API (and MCP at `/mcp/`) from a single uvicorn process.
-A host nginx in front terminates TLS. The container listens on `127.0.0.1` only.
+One app container serves the web app and the API (and MCP at `/mcp/`) from a single uvicorn process,
+paired with a dedicated **PostgreSQL 17 + `pgvector` (`0.8.7-pg17`)** container (`deploy/compose.yml`).
+A host nginx in front terminates TLS. Both containers stay off the public network (`127.0.0.1` only).
+For full CI/CD secrets (`DEPLOY_PROD_SSH_KEY`, `DEPLOY_DEV_SSH_KEY`), `release-please` releases,
+and host runbooks, see **[`docs/deployment-and-operations.md`](../docs/deployment-and-operations.md)**.
 
 ```
-browser / AI tool ──https──▶ nginx (host, :443) ──▶ 127.0.0.1:${LECTERN_PORT:-8790} ──▶ container :8000
-                                                                                     /data/lectern.db
-                                                                                     /data/blobs
+browser / AI tool ──https──▶ nginx (host, :443) ──▶ 127.0.0.1:${LECTERN_PORT:-8790} ──▶ lectern :8000
+                                                                                          ├── postgres (pgvector:0.8.7-pg17)
+                                                                                          └── /data/blobs
 ```
 
 ## Before the first deploy
@@ -104,19 +107,20 @@ docker run --rm -v <project>_lectern-blobs:/blobs alpine chown -R 10001 /blobs
 docker restart <project>-lectern-1
 ```
 
-## Back up
+## Back up (PostgreSQL + Blobs)
 
-The database (a consistent copy, even while lectern runs) and the blobs:
+Back up the running PostgreSQL database (`pg_dump -Fc`) and `/data/blobs`:
 
 ```bash
-mkdir -p backups && stamp=$(date +%Y%m%d-%H%M)
-docker compose --env-file .env -f deploy/compose.yml exec -T lectern python -c \
-  "import sqlite3; s = sqlite3.connect('/data/lectern.db'); d = sqlite3.connect('/data/backup.db'); s.backup(d); d.close()"
-docker compose --env-file .env -f deploy/compose.yml cp lectern:/data/backup.db backups/lectern-$stamp.db
-docker compose --env-file .env -f deploy/compose.yml exec -T lectern tar -C /data -czf - blobs > backups/blobs-$stamp.tgz
+mkdir -p backups && stamp=$(date -u +%Y%m%d-%H%M)
+docker compose --env-file .env -f deploy/compose.yml exec -T postgres \
+  pg_dump -U lectern -Fc lectern > backups/lectern-pg-$stamp.dump
+docker compose --env-file .env -f deploy/compose.yml exec -T lectern \
+  tar -C /data -czf - blobs > backups/blobs-$stamp.tgz
+chmod 600 backups/lectern-pg-$stamp.dump backups/blobs-$stamp.tgz
 ```
 
-(That is SQLite's online `.backup`, through Python because the slim image has no `sqlite3` tool.)
+*(Note: on first upgrade from an older SQLite deployment, `deploy/bin/deploy-host` also saves a one-time pre-migration SQLite snapshot under `/opt/lectern/backups/` before auto-migrating rows into PostgreSQL.)*
 
 ## Restore
 
