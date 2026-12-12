@@ -33,7 +33,11 @@ env:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # x64 self-hosted runner on h4aiqem3, as tenx_simulator's deploys: this job builds the image
+    # on the runner and ships it over SSH to an x86 Hostinger host, so it needs an amd64 Docker
+    # (tenx-ci is arm64). NEEDS a runner registered for this repo with the h4aiqem3 label;
+    # until then the job waits in the queue (GitHub drops it after 24 h).
+    runs-on: [self-hosted, linux, x64, h4aiqem3]
     environment: production
     timeout-minutes: 30
     steps:
@@ -61,8 +65,11 @@ jobs:
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
-          concl="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=5" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          # curl, not gh: self-hosted runners need not have the gh CLI.
+          concl="$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "${GITHUB_API_URL}/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=5" \
+            | python3 -c 'import json, sys; print(sum(r["conclusion"] == "success" for r in json.load(sys.stdin)["workflow_runs"]))')"
           if [ "${concl:-0}" -lt 1 ]; then
             echo "::error::ci has not succeeded for ${sha}; refusing prod deploy."
             exit 1
