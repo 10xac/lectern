@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # tenx-ci: the org's on-demand arm64 runner (tenx-platform docs/runbooks/ci-runner.md), as for
+    # tenx_simulator's test jobs. This repo is public: a pull request from a fork must never run on
+    # a self-hosted runner (it would execute untrusted code on a box other repos share), so fork
+    # PRs stay on GitHub-hosted ubuntu-latest, which is free for public repositories.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "tenx-ci"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
