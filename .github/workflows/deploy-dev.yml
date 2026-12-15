@@ -27,7 +27,11 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
+    # x64 self-hosted runner on h4aiqem3, as tenx_simulator's deploys: this job builds the image
+    # on the runner and ships it over SSH to an x86 Hostinger host, so it needs an amd64 Docker
+    # (tenx-ci is arm64). NEEDS a runner registered for this repo with the h4aiqem3 label;
+    # until then the job waits in the queue (GitHub drops it after 24 h).
+    runs-on: [self-hosted, linux, x64, h4aiqem3]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   release-please:
-    runs-on: ubuntu-latest
+    # tenx-ci: the org's on-demand arm64 runner (tenx-platform docs/runbooks/ci-runner.md).
+    runs-on: [self-hosted, tenx-ci]
     timeout-minutes: 10
     outputs:
       release_created: ${{ steps.rp.outputs.release_created }}
